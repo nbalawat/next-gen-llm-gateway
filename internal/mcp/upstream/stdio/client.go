@@ -183,6 +183,17 @@ func (c *Client) Notify(method string, params any) error {
 	return c.send(&msg)
 }
 
+// SendResponse sends a JSON-RPC response (or error response) to a
+// previously-received server-initiated request. Used by the sampling
+// interceptor to reply to sampling/createMessage requests originated
+// by the upstream MCP server.
+func (c *Client) SendResponse(msg *protocol.Message) error {
+	if msg == nil {
+		return errors.New("stdio: nil message")
+	}
+	return c.send(msg)
+}
+
 func (c *Client) send(msg *protocol.Message) error {
 	b, err := json.Marshal(msg)
 	if err != nil {
