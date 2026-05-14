@@ -1,0 +1,79 @@
+# Default values. Override per environment.
+image:
+  registry: ghcr.io
+  repository: nbalawat/agent-mcp-llm-gateway
+  tag: ""           # defaults to .Chart.AppVersion
+  pullPolicy: IfNotPresent
+
+# llm-gateway data-plane Deployment.
+llmGateway:
+  enabled: true
+  replicaCount: 2
+  service:
+    type: ClusterIP
+    port: 8080
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+  env:
+    LLM_GATEWAY_ADDR: ":8080"
+    GATEWAY_REQUIRE_AUTH: "true"
+  # secrets is a list of {name, key, envVar}; the chart materializes
+  # each into an envFrom reference.
+  secrets:
+    - name: anthropic-key
+      key: api-key
+      envVar: ANTHROPIC_API_KEY
+    - name: openai-key
+      key: api-key
+      envVar: OPENAI_API_KEY
+    - name: gemini-key
+      key: api-key
+      envVar: GEMINI_API_KEY
+    - name: gateway-jwt-secret
+      key: secret
+      envVar: GATEWAY_JWT_SECRET
+  ingress:
+    enabled: false
+    host: llm-gateway.example.com
+    tls: []
+
+# mcp-gateway data-plane Deployment.
+mcpGateway:
+  enabled: true
+  replicaCount: 2
+  service:
+    type: ClusterIP
+    port: 8090
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  env:
+    MCP_GATEWAY_ADDR: ":8090"
+  # upstreams is a JSON manifest mounted into the pod; see
+  # cmd/mcp-gateway/main.go for schema.
+  upstreams: |
+    {"upstreams": []}
+
+# Service-level monitoring: opt-in PodMonitor for Prometheus Operator.
+monitoring:
+  enabled: false
+  scrapeInterval: 15s
+
+# Pod security context. Distroless image runs as nonroot by default.
+podSecurityContext:
+  runAsNonRoot: true
+  fsGroup: 65532
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+  readOnlyRootFilesystem: true

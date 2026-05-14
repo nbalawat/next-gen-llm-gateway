@@ -1,0 +1,189 @@
+# Full local development stack for the gateway.
+#
+# Bring up:   make up           (from repo root)
+# Tear down:  make down
+#
+# Profiles let you opt into the observability and identity layers
+# without paying their start-up cost during quick iteration:
+#   docker compose --profile observability up
+#   docker compose --profile identity up
+#   docker compose --profile all up
+#
+# Services use pinned tags; refresh deliberately, never via :latest.
+
+name: agent-mcp-llm-gateway
+
+services:
+  # ---------------- LLM Gateway (this repo) ----------------
+  llm-gateway:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/Dockerfile.gateway
+    ports:
+      - "8080:8080"
+    environment:
+      LLM_GATEWAY_ADDR: ":8080"
+      # At least one real provider must be configured for the gateway
+      # to be useful. Without keys and without OLLAMA_HOST it serves
+      # only the system endpoints (/healthz, /v1/registry, /v1/audit).
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      OLLAMA_HOST: "http://ollama:11434"
+      GATEWAY_REQUIRE_AUTH: "${GATEWAY_REQUIRE_AUTH:-false}"
+      GATEWAY_JWT_SECRET: "${GATEWAY_JWT_SECRET:-}"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ---------------- MCP Gateway ----------------
+  mcp-gateway:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/Dockerfile.gateway
+    entrypoint: ["/usr/local/bin/mcp-gateway"]
+    ports:
+      - "8090:8090"
+    environment:
+      MCP_GATEWAY_ADDR: ":8090"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ---------------- Durable state ----------------
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: gateway
+      POSTGRES_DB: gateway
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gateway"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------------- Hot state ----------------
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------------- OSS model serving (local-first adapter) ----------------
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # GPU passthrough is a per-host decision; left to operator.
+
+  # ---------------- Secrets store ----------------
+  vault:
+    image: hashicorp/vault:1.16
+    cap_add: ["IPC_LOCK"]
+    ports:
+      - "8200:8200"
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: root
+      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+    command: ["server", "-dev"]
+    profiles: ["identity", "all"]
+
+  # ---------------- Identity provider ----------------
+  keycloak:
+    image: quay.io/keycloak/keycloak:25.0
+    command: ["start-dev"]
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    ports:
+      - "8081:8080"
+    profiles: ["identity", "all"]
+
+  # ---------------- Policy engine ----------------
+  opa:
+    image: openpolicyagent/opa:0.66.0-static
+    command: ["run", "--server", "--addr", "0.0.0.0:8181"]
+    ports:
+      - "8181:8181"
+    profiles: ["identity", "all"]
+
+  # ---------------- Object store (file uploads) ----------------
+  minio:
+    image: minio/minio:RELEASE.2024-08-17T01-24-54Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: gateway
+      MINIO_ROOT_PASSWORD: gatewaygateway
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    profiles: ["storage", "all"]
+
+  # ---------------- Observability: metrics ----------------
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yaml"
+    profiles: ["observability", "all"]
+
+  # ---------------- Observability: traces ----------------
+  tempo:
+    image: grafana/tempo:2.6.0
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "3200:3200"   # tempo HTTP
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+    profiles: ["observability", "all"]
+
+  # ---------------- Observability: logs ----------------
+  loki:
+    image: grafana/loki:3.2.0
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    ports:
+      - "3100:3100"
+    profiles: ["observability", "all"]
+
+  # ---------------- Observability: UI ----------------
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    profiles: ["observability", "all"]
+
+volumes:
+  postgres_data:
+  redis_data:
+  ollama_data:
+  minio_data:

@@ -1,0 +1,21 @@
+# Go build artifacts
+bin/
+*.test
+*.out
+coverage.txt
+
+# Editor
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+
+# Local dev secrets / state
+.env
+.env.local
+deploy/compose/.data/
+
+# Generated
+*.pb.go

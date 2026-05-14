@@ -1,0 +1,115 @@
+# goreleaser configuration for reproducible builds + supply chain.
+# Run locally: goreleaser build --snapshot --clean
+# Run on tag:  goreleaser release --clean
+#
+# Container images are signed with cosign (keyless via Sigstore) and
+# accompanied by SBOMs produced by syft. Trivy scans run in CI on
+# every build.
+
+version: 2
+
+project_name: agent-mcp-llm-gateway
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: llm-gateway
+    main: ./cmd/llm-gateway
+    binary: llm-gateway
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+      - -X main.commit={{.Commit}}
+      - -X main.date={{.Date}}
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+
+  - id: mcp-gateway
+    main: ./cmd/mcp-gateway
+    binary: mcp-gateway
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+      - -X main.commit={{.Commit}}
+      - -X main.date={{.Date}}
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: default
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format: tar.gz
+    format_overrides:
+      - goos: windows
+        format: zip
+
+# SBOM generation via syft (must be installed by the runner).
+sboms:
+  - artifacts: archive
+
+# Container images: built per goarch and pushed to ghcr.io. Both
+# gateways share an image but invoke different binaries via command.
+dockers:
+  - id: llm-gateway-amd64
+    use: buildx
+    image_templates:
+      - "ghcr.io/nbalawat/agent-mcp-llm-gateway:{{ .Version }}-amd64"
+      - "ghcr.io/nbalawat/agent-mcp-llm-gateway:latest-amd64"
+    goarch: amd64
+    dockerfile: deploy/compose/Dockerfile.gateway
+    build_flag_templates:
+      - "--platform=linux/amd64"
+      - "--label=org.opencontainers.image.created={{.Date}}"
+      - "--label=org.opencontainers.image.revision={{.Commit}}"
+      - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source=https://github.com/nbalawat/agent-mcp-llm-gateway"
+
+# Cosign keyless signing of artifacts. CI must have `cosign` installed
+# and `id-token: write` permission (GHA OIDC).
+signs:
+  - cmd: cosign
+    args:
+      - sign-blob
+      - --yes
+      - --output-signature=${signature}
+      - --output-certificate=${certificate}
+      - ${artifact}
+    artifacts: checksum
+    output: true
+
+docker_signs:
+  - cmd: cosign
+    args:
+      - sign
+      - --yes
+      - ${artifact}@${digest}
+    artifacts: images
+    output: true
+
+checksum:
+  name_template: "{{ .ProjectName }}_{{ .Version }}_SHA256SUMS"
+  algorithm: sha256
+
+snapshot:
+  name_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  use: github
+  sort: asc
+  groups:
+    - title: Features
+      regexp: "^.*feat[(\\w)]*:+.*$"
+      order: 0
+    - title: Bug fixes
+      regexp: "^.*fix[(\\w)]*:+.*$"
+      order: 1

@@ -1,0 +1,19 @@
+apiVersion: v2
+name: agent-mcp-llm-gateway
+description: |
+  Enterprise-grade MCP + LLM Gateway with provider failover, capability
+  enforcement, PII redaction, audit logging, and quota controls.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - llm
+  - mcp
+  - gateway
+  - anthropic
+  - openai
+  - gemini
+  - ollama
+maintainers:
+  - name: nbalawat
+home: https://github.com/nbalawat/agent-mcp-llm-gateway
