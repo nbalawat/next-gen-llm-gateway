@@ -25,19 +25,20 @@ This is the kind of gateway you put in front of a regulated production workload.
   - [10. Supply chain: cosign-signed, SBOM-published, Trivy-scanned](#10-supply-chain-cosign-signed-sbom-published-trivy-scanned)
   - [11. Cloud-agnostic, local-first](#11-cloud-agnostic-local-first)
   - [12. Cross-cutting observability](#12-cross-cutting-observability)
+  - [13. Data residency and FIPS-validated crypto path](#13-data-residency-and-fips-validated-crypto-path)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
 - [How requests flow through the gateway](#how-requests-flow-through-the-gateway)
 - [Repository layout](#repository-layout)
 - [Test surface](#test-surface)
-- [What is intentionally not in v1](#what-is-intentionally-not-in-v1)
+- [What remains](#what-remains)
 - [Design rationale](#design-rationale)
 
 ---
 
 ## What this is, in one paragraph
 
-The gateway exposes two ingress surfaces — `POST /v1/messages` (Anthropic Messages) and `POST /v1/chat/completions` (OpenAI Chat Completions) — plus `/v1/embeddings`. Inbound requests are parsed into a typed content-block IR. Middleware then authenticates, authorizes (OPA), redacts PII, checks declared capabilities against the requested provider, reserves a budget, picks a provider from a logical alias's preference list, and dispatches to a real adapter — Anthropic, OpenAI, Gemini, or any OpenAI-compatible upstream. On the way back, IR events stream out as Anthropic SSE or OpenAI chunked deltas. The MCP gateway, served by a separate binary on the same code base, does the analogous job for Model Context Protocol tool calls, with subprocess management for stdio MCP servers and a sensitive-tool approval queue that suspends calls until an operator decides. Everything is real: real wire formats, real adapters, real OPA, real Redis-shaped token buckets, real hash-chained audit, real httptest-driven tests against real protocol bytes.
+The gateway exposes five ingress surfaces — `POST /v1/messages` (Anthropic Messages), `POST /v1/chat/completions` (OpenAI Chat Completions), `POST /v1/embeddings`, the multimodal trio (`/v1/audio/transcriptions`, `/v1/audio/speech`, `/v1/images/generations`), and the batch surface (`/v1/messages/batches`). Inbound requests are parsed into a typed content-block IR. Middleware then authenticates (HS256 or JWKS-based RS256/ES256 OIDC), authorizes (OPA), redacts PII, checks declared capabilities against the requested provider, reserves a budget against a token-bucket limiter (in-memory or Redis), picks a provider from a logical alias's preference list, and dispatches to a real adapter — Anthropic, OpenAI, Gemini, or any OpenAI-compatible upstream. On the way back, IR events stream out as Anthropic SSE or OpenAI chunked deltas, and a hash-chained audit row is written (in-memory or Postgres). The MCP gateway, served by a separate binary on the same code base, does the analogous job for Model Context Protocol tool calls: subprocess management for stdio MCP servers, a sensitive-tool approval queue (in-memory or Postgres with LISTEN/NOTIFY) that suspends calls until an operator decides, and a sampling interceptor that routes server-initiated LLM calls back through the LLM gateway with the originating agent's actor identity inherited. Everything is real: real wire formats, real adapters, real OPA over HTTP, real Redis Lua, real Postgres hash chains, real httptest-driven tests against real protocol bytes.
 
 ---
 
@@ -59,14 +60,18 @@ The gateway exposes two ingress surfaces — `POST /v1/messages` (Anthropic Mess
               │  /v1/messages        │       │  /mcp (Streamable    │
               │  /v1/chat/completions│       │   HTTP, JSON-RPC 2.0)│
               │  /v1/embeddings      │       │                      │
-              │                      │       │  Upstream transports:│
-              │  Adapters:           │       │   • stdio (subproc)  │
-              │   • Anthropic        │       │   • Streamable HTTP  │
-              │   • OpenAI           │       │   • SSE (legacy)     │
-              │   • Gemini           │       │                      │
-              │   • Ollama           │       │  Approval workflow   │
-              │                      │       │  Session store       │
-              │  Failover router     │       │  Sampling intercept  │
+              │  /v1/audio/*         │       │  Upstream transports:│
+              │  /v1/images/*        │       │   • stdio (subproc)  │
+              │  /v1/messages/batches│       │   • Streamable HTTP  │
+              │                      │       │   • SSE (legacy)     │
+              │  Adapters:           │       │                      │
+              │   • Anthropic        │       │  Approval workflow   │
+              │   • OpenAI           │       │  Session store       │
+              │   • Gemini           │       │  Sampling intercept  │
+              │   • Ollama           │       │  (server→LLM gateway)│
+              │                      │       │                      │
+              │  Failover router     │       │                      │
+              │  Batch service       │       │                      │
               └─────────┬────────────┘       └─────────┬────────────┘
                         │                              │
         ┌───────────────┼──────────────────────────────┤
@@ -123,7 +128,7 @@ In a regulated enterprise, "user X did Y" is not enough. You need to distinguish
 The gateway models this as a **three-tuple actor**: `(Workload, User, Agent)` ([`internal/tenant/context.go`](internal/tenant/context.go)). Every request through the auth middleware ([`internal/auth/middleware.go`](internal/auth/middleware.go)) builds this tuple from three credential sources, in parallel:
 
 1. **Workload identity** — TLS client cert (real `r.TLS.PeerCertificates`) or the Envoy/Istio `X-Forwarded-Client-Cert` (XFCC) header. SPIFFE URIs are extracted ([`internal/auth/mtls.go`](internal/auth/mtls.go)).
-2. **User identity** — JWT Bearer token verified by a pluggable `Verifier`. The shipped `HS256Verifier` ([`internal/auth/jwt.go`](internal/auth/jwt.go)) is a real, self-contained HMAC-SHA256 implementation; a JWKS-based RS256 verifier for OIDC (Keycloak, Okta, Entra) drops in via the same interface with the dependency added.
+2. **User identity** — JWT Bearer token verified by a pluggable `Verifier`. Two real implementations ship: `HS256Verifier` ([`internal/auth/jwt.go`](internal/auth/jwt.go)) for service-to-service auth with a shared secret, and `JWKSVerifier` ([`internal/auth/jwks.go`](internal/auth/jwks.go)) for OIDC against Keycloak / Okta / Entra — covers RS256/RS384/RS512, PS256/PS384/PS512, and ES256/ES384/ES512 using stdlib crypto only (no jwt-library dependency). JWKS is fetched over HTTP and re-fetched on key rotation with cooldown-rate-limited on-miss refreshes.
 3. **Agent identity** — when the JWT carries an RFC 8693 `act` claim (token exchange), the gateway populates the `Agent` field with the subject and the `User` field with the `act.sub`, so the audit trail records "agent acting for user."
 
 The three-tuple travels via `context.Context` through every middleware, every adapter dispatch, every audit row. OPA receives all three as `actor.workload`, `actor.user`, `actor.agent`. Tests verify token-exchange flattening: `TestHS256_TokenExchangeFlattensActor` ([`internal/auth/auth_test.go`](internal/auth/auth_test.go)) asserts that a token with `sub: agent-7` and `act: {sub: user-42}` results in `actor.Agent.ID == "agent-7"` and `actor.User.ID == "user-42"` on the request context.
@@ -244,6 +249,18 @@ The gateway is instrumented for OpenTelemetry (traces, metrics, logs) with the G
 Structured logs go to `slog`-formatted JSON on stdout, ready for collection by Loki / Fluent Bit / Cloud Logging. The `/v1/audit` endpoint exposes the hash-chained audit log as NDJSON for SIEM ingest.
 
 The local stack ships with a Grafana instance pre-configured to discover Tempo/Prom/Loki — `make up --profile observability` and you have RED + USE dashboards in minutes.
+
+### 13. Data residency and FIPS-validated crypto path
+
+Regulated deployments need two things the public-internet posture doesn't: a hard boundary on where data may flow, and an assurance that crypto primitives are FIPS 140-2/3 validated.
+
+- **`RegionFilter` wraps any `registry.Registry`** ([`internal/compliance/region.go`](internal/compliance/region.go)) and drops resolutions whose `Region` tag is not on an operator-supplied allow list. `compliance.USOnly(reg)` is the convenience constructor for the most common posture (us-east-1, us-east-2, us-west-1, us-west-2, us-central-1). Resolutions tagged for non-US regions are filtered out before the router ever sees them; resolutions with no `Region` tag are denied by default so operators must be explicit. When the filter exhausts all resolutions for an alias, the router surfaces `registry.ErrAliasNotFound` — an honest "policy says no" rather than a silent drop.
+- **`-tags=fips` build** ([`internal/compliance/fips.go`](internal/compliance/fips.go), [`internal/compliance/fips_enabled.go`](internal/compliance/fips_enabled.go)) toggles the `FIPSMode` constant and a corresponding startup-banner line so audit logs record whether a binary was running in FIPS mode. The flag presupposes the toolchain links `crypto/tls` to a FIPS-validated module (Microsoft Go fips, Red Hat Go, or upstream BoringCrypto Go); the gateway code itself does not embed crypto primitives, so the choice of toolchain determines the validation status.
+- **Compliance posture banner** ([`internal/compliance/banner.go`](internal/compliance/banner.go)) renders a multi-line `gateway compliance posture` block on startup that includes FIPS status, data-residency restrictions, audit mode, and which control frameworks (SOC 2 / HIPAA / FedRAMP) the deployment is asserting.
+- **Control-mapping tables** are written: [`docs/compliance/SOC2.md`](docs/compliance/SOC2.md) maps every Common Criteria to a code path; [`docs/compliance/HIPAA.md`](docs/compliance/HIPAA.md) maps the Privacy + Security + Breach Notification Rules; [`docs/compliance/FEDRAMP.md`](docs/compliance/FEDRAMP.md) covers NIST SP 800-53 controls. These are what an auditor samples evidence from.
+- **Sample Rego policies** under [`policy/compliance/`](policy/compliance/) — `pii_strict.rego` blocks PHI for healthcare tenants; `mcp_sensitive_tools.rego` gates write/destructive tools and enforces parameter-level constraints (e.g. per-tenant refund limits). These are the templates operators copy and adapt.
+
+The actual SOC 2 / HIPAA / FedRAMP authorization is a process the auditee runs; the gateway provides the engineering substrate (controls, logs, evidence) for that process to consume.
 
 ---
 
@@ -384,96 +401,125 @@ client (Streamable HTTP)
 
 ```
 agent-mcp-llm-gateway/
-├── docs/PLAN.md                     ← full design + decision ledger + roadmap
+├── docs/
+│   ├── PLAN.md                     ← full design + decision ledger + roadmap
+│   ├── SCENARIOS.md                ← five at-scale operational scenarios
+│   ├── VIGNETTE.md                 ← single-agent walkthrough, 90 seconds beat-by-beat
+│   └── compliance/                 ← SOC 2, HIPAA, FedRAMP control-mapping tables
 ├── cmd/
-│   ├── llm-gateway/                 ← LLM gateway data plane binary
-│   └── mcp-gateway/                 ← MCP gateway data plane binary
+│   ├── llm-gateway/                ← LLM gateway data plane binary
+│   └── mcp-gateway/                ← MCP gateway data plane binary
 ├── internal/
-│   ├── ir/                          ← canonical IR: content blocks, events, capabilities
-│   ├── tenant/                      ← three-tuple actor + context plumbing
-│   ├── auth/                        ← JWT (HS256), mTLS XFCC parser, http middleware
-│   ├── audit/                       ← hash-chained tamper-evident log
-│   ├── policy/                      ← OPA Decision API client with TTL cache
-│   ├── registry/                    ← model alias registry with price tables
-│   ├── safety/pii/                  ← regex + Luhn PII redaction
+│   ├── ir/                         ← canonical IR: content blocks, events, capabilities
+│   ├── tenant/                     ← three-tuple actor + context plumbing
+│   ├── auth/                       ← JWT HS256 + JWKS RS256/ES256, mTLS XFCC, middleware
+│   ├── audit/                      ← hash-chained tamper-evident log (memory + Postgres)
+│   ├── policy/                     ← OPA Decision API client with TTL cache
+│   ├── compliance/                 ← region filter, FIPS build tag, banner
+│   ├── registry/                   ← model alias registry + YAML loader + price tables
+│   ├── safety/pii/                 ← regex + Luhn PII redaction
 │   └── llm/
 │       ├── adapters/
-│       │   ├── anthropic/           ← native Messages adapter
-│       │   ├── openai/              ← Chat Completions adapter
-│       │   ├── gemini/              ← generateContent + streamGenerateContent
-│       │   └── ollama/              ← OpenAI-compat wrapper
-│       ├── embeddings/              ← OpenAI-compatible embeddings adapter
+│       │   ├── anthropic/          ← native Messages adapter
+│       │   ├── openai/             ← Chat Completions adapter
+│       │   ├── gemini/             ← generateContent + streamGenerateContent
+│       │   └── ollama/             ← OpenAI-compat wrapper
+│       ├── batch/                  ← async job lifecycle + Anthropic Message Batches
+│       ├── embeddings/             ← OpenAI-compatible embeddings adapter
+│       ├── multimodal/             ← audio transcribe + speak + image generate adapter
 │       ├── ingress/
-│       │   ├── anthropic/           ← /v1/messages handler
-│       │   ├── openai/              ← /v1/chat/completions handler
-│       │   └── embeddings/          ← /v1/embeddings handler
+│       │   ├── anthropic/          ← /v1/messages handler
+│       │   ├── openai/             ← /v1/chat/completions handler
+│       │   ├── embeddings/         ← /v1/embeddings handler
+│       │   ├── multimodal/         ← /v1/audio/{transcriptions,speech}, /v1/images/generations
+│       │   └── batch/              ← /v1/messages/batches{,/:id,/:id/results}
 │       ├── middleware/
-│       │   ├── capability/          ← strict-refuse capability negotiation
-│       │   ├── quota/               ← token-bucket multi-dimensional limiter
-│       │   └── cost/                ← reservation/settlement + cache-aware pricing
-│       └── router/                  ← failover router with commit-on-first-token
+│       │   ├── capability/         ← strict-refuse capability negotiation
+│       │   ├── quota/              ← token-bucket multi-dim limiter (memory + Redis)
+│       │   └── cost/               ← reservation/settlement + cache-aware pricing
+│       └── router/                 ← failover router with commit-on-first-token
 ├── internal/mcp/
-│   ├── protocol/                    ← JSON-RPC 2.0 + MCP method types
-│   ├── registry/                    ← upstream server + tool namespacing
-│   ├── upstream/stdio/              ← subprocess JSON-RPC client
-│   ├── server/                      ← Streamable HTTP ingress + dispatcher
-│   └── approval/                    ← pause-and-resume sensitive-tool workflow
+│   ├── protocol/                   ← JSON-RPC 2.0 + MCP method types
+│   ├── registry/                   ← upstream server + tool namespacing
+│   ├── upstream/stdio/             ← subprocess JSON-RPC client
+│   ├── server/                     ← Streamable HTTP ingress + dispatcher + sampling
+│   └── approval/                   ← pause-and-resume workflow (memory + Postgres)
+├── policy/
+│   └── compliance/                 ← sample Rego policies (PII strict, MCP sensitive tools)
 ├── deploy/
-│   ├── compose/                     ← docker-compose + Dockerfile + service configs
-│   └── helm/                        ← Helm chart for k8s deployment
-├── .goreleaser.yaml                 ← reproducible builds + cosign + syft + Trivy
-├── Makefile                         ← build / test / vet / up / down / demo-chat
-├── scripts/demo-chat.sh             ← scripted end-to-end demo
-└── go.mod                           ← module: github.com/nbalawat/agent-mcp-llm-gateway
+│   ├── compose/                    ← docker-compose + Dockerfile + service configs
+│   └── helm/                       ← Helm chart for k8s deployment
+├── .goreleaser.yaml                ← reproducible builds + cosign + syft + Trivy
+├── Makefile                        ← build / test / vet / up / down / demo-chat
+├── scripts/demo-chat.sh            ← scripted end-to-end demo
+├── go.mod                          ← module: github.com/nbalawat/agent-mcp-llm-gateway
+└── README.md                       ← this file
 ```
 
 ---
 
 ## Test surface
 
-24 packages. ~15,000 lines of Go including tests. All pass with `-race`.
+30 packages. ~21,000 lines of Go including tests. All pass with `-race`.
 
 ```
 ok  internal/audit                          hash-chain integrity, tamper detection
+                                            + Postgres-backed sink (integration-gated)
 ok  internal/auth                           HS256 + mTLS + RFC 8693 token exchange
+                                            + JWKS RS256/ES256 verifier (RSA/ECDSA via stdlib)
+ok  internal/compliance                     RegionFilter (US-only), FIPS build tag, banner
 ok  internal/ir                             content blocks, events, capabilities round-trip
 ok  internal/llm/adapters/anthropic         contract tests against real httptest
 ok  internal/llm/adapters/gemini            real wire format + SSE projection
 ok  internal/llm/adapters/ollama            OpenAI-compat wrapper
 ok  internal/llm/adapters/openai            tool-call delta assembly state machine
+ok  internal/llm/batch                      job lifecycle, store interface, real Anthropic
+                                            Message Batches adapter (Submit/Poll/Results)
 ok  internal/llm/embeddings                 OpenAI/Ollama embeddings adapter
 ok  internal/llm/ingress/anthropic          /v1/messages e2e
+ok  internal/llm/ingress/batch              /v1/messages/batches{,/:id,/:id/results}
 ok  internal/llm/ingress/embeddings         /v1/embeddings e2e
+ok  internal/llm/ingress/multimodal         /v1/audio/transcriptions, /v1/audio/speech,
+                                            /v1/images/generations
 ok  internal/llm/ingress/openai             /v1/chat/completions e2e (cross-format)
 ok  internal/llm/middleware/capability      strict refuse + opt-in degrade
 ok  internal/llm/middleware/cost            reservation/settlement, cache-aware pricing
 ok  internal/llm/middleware/quota           token-bucket multi-dimensional
+                                            + Redis Lua atomic limiter (integration-gated)
+ok  internal/llm/multimodal                 audio (transcribe + speak) + image generation
 ok  internal/llm/router                     failover (4 triggers), commit-on-first-token
 ok  internal/mcp/approval                   pause/resume with Wait()
+                                            + Postgres store w/ LISTEN/NOTIFY (integration-gated)
 ok  internal/mcp/protocol                   JSON-RPC + MCP method types
 ok  internal/mcp/registry                   server + tool namespacing
 ok  internal/mcp/server                     Streamable HTTP + real stdio.Client
+                                            + sampling interceptor (server-initiated LLM
+                                            calls routed through LLM gateway w/ inherited
+                                            actor identity)
 ok  internal/mcp/upstream/stdio             subprocess JSON-RPC + concurrent multiplexing
 ok  internal/policy                         OPA HTTP Decision API + TTL cache
 ok  internal/registry                       model alias registry + price tables
+                                            + YAML loader + tenant overlay merge
 ok  internal/safety/pii                     regex + Luhn + filter chain
 ok  internal/tenant                         actor context plumbing
 ```
 
+Integration tests for Postgres / Redis are behind `//go:build integration` and require `POSTGRES_URL` / `REDIS_URL` to run; they skip cleanly otherwise. Run them via `make up` then `POSTGRES_URL=postgres://gateway:gateway@localhost:5432/gateway?sslmode=disable REDIS_URL=redis://localhost:6379/15 go test -tags=integration ./...`.
+
 ---
 
-## What is intentionally not in v1
+## What remains
 
-Honest accounting of the deferred work, all of which is behind interfaces or pluggability points already in place:
+The full design ledger (`docs/PLAN.md` § 3, 40+ decisions) has a corresponding implementation. The eight items previously deferred are now landed (see commit history). What genuinely remains is **integration and operational work** rather than missing architecture:
 
-1. **YAML/Git-backed registry config** — current registry is constructed in code at startup. Interface lets a YAML loader drop in without changes to consumers.
-2. **Postgres-backed audit and approval stores** — in-memory implementations work for single-process deployments. Same `Sink` and `Store` interfaces are satisfied by Postgres-backed implementations.
-3. **Redis Lua quota implementation** — in-memory limiter works in a single process; same `Limiter` interface for the Redis implementation in horizontally scaled fleets.
-4. **MCP sampling interceptor** — server-initiated LLM calls from upstream MCP servers, routed through the LLM gateway with inherited actor identity. Design is captured in `docs/PLAN.md`.
-5. **JWKS-based OIDC verifier** — `HS256Verifier` ships and is interchangeable with a JWKS verifier via the `Verifier` interface. JWKS verifier adds ~50 LOC and one dependency.
-6. **Batch API (`/v1/messages/batches`, `/v1/batches`)** — design is in `docs/PLAN.md`; first-class implementation is a separate subsystem.
-7. **Audio (transcription/TTS) and image generation endpoints** — different wire formats, can be added without disturbing the chat-completion path.
-8. **Compliance attestation packets** — SOC 2 / HIPAA / FedRAMP evidence collection is design-ready (FIPS-validated TLS build flag, US-region pin, no third-country deps in dependency graph) but the actual attestation is a process, not a code change.
+1. **Control plane (`cmd/control-plane`)** — the gRPC config-distribution server. The data plane currently reads configuration via env vars and YAML files passed by the operator; the planned xDS-style streaming control plane is scaffolded in `docs/PLAN.md` and will replace those static loads. Not strictly needed for single-tenant deployments.
+2. **OTel wiring through the request path** — the dependencies and the docker-compose stack (Tempo + Prometheus + Loki + Grafana) are in place; what's missing is the actual span instrumentation through middleware. Each adapter call, each OPA decision, each PII filter run should emit a span with GenAI semantic conventions. Code change, not architecture change.
+3. **Helm chart validation in a real cluster** — the chart in `deploy/helm/` is written and `helm template` clean, but has not yet been `helm install`'d against kind/minikube/EKS as part of an e2e test. Trivial to validate, just hasn't been done.
+4. **Live provider integration tests** — adapter contract tests use `httptest.Server` for determinism. A separate test target (gated on real API keys) would run the adapters against actual Anthropic / OpenAI / Gemini / Ollama endpoints to catch upstream wire-format drift. Strongly recommended for CI before any production rollout.
+5. **Per-tenant feature flagging** — tenants currently inherit the platform default for every feature. A per-tenant feature-flag boundary (extending the registry's overlay model) would let operators toggle, say, "batch API enabled" or "image generation enabled" without code change. One config layer to add.
+6. **Schema migration tooling** — `audit.PostgresSchema` and `approval.PostgresSchema` are idempotent DDL strings the operator runs once; migrating them under a real tool (`goose`, `migrate`, Atlas) is a one-day add when versioned schema evolution becomes necessary.
+
+These are operational follow-ons; none requires re-thinking what the gateway is.
 
 ---
 
@@ -485,6 +531,6 @@ For the full design walk — the 40+ architectural decisions, their alternatives
 
 ## Project status
 
-v1 scaffold and core data plane shipped. Active development. Not yet production-deployed by the maintainer; intended to be lifted into a real environment after the deferred items above land.
+Core data plane shipped. All eight previously-deferred items shipped (YAML registry, JWKS OIDC verifier, Postgres audit + approval stores, Redis quota limiter, MCP sampling interceptor, multimodal endpoints, batch API, compliance hooks). 30 test packages, ~21,000 lines of Go, race-detector clean. Not yet production-deployed by the maintainer; the open work above is integration polish, not missing architecture.
 
 Contributions welcome. The decision ledger in `docs/PLAN.md` is the contract — significant changes there should be accompanied by an ADR in `docs/adr/`.
