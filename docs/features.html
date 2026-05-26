@@ -150,10 +150,55 @@
   .fair h3 { margin: 0 0 8px; font-size: 16px; }
   .fair p { margin: 0 0 8px; color: var(--ink-dim); }
   .fair p:last-child { margin-bottom: 0; }
+
+  /* ---- Security / CVE cards ---- */
+  .cve-badges { margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .cve { font-family: var(--mono); font-size: 11.5px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--code-bg); color: var(--ink-dim); }
+  .sev { font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 700; letter-spacing: .3px; }
+  .sev.crit { color: #ff9b9b; border: 1px solid #5a2a2a; background: #2a1616; }
+  .sev.high { color: var(--warn); border: 1px solid #4a3f2a; background: #241f16; }
+  .feature.cvecard { border-left: 3px solid #b4533f; }
+  .feature.cvecard .ll { border-left-color: #b4533f; background: #241715; }
+  .feature.cvecard .ll .label { color: #ff9b9b; }
+  .caveat { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 0 12px 12px 0; padding: 16px 20px; margin: 22px 0; }
+  .caveat h3 { margin: 0 0 8px; font-size: 16px; color: var(--warn); }
+  .caveat p { margin: 0 0 8px; color: var(--ink-dim); }
+  .caveat p:last-child { margin-bottom: 0; }
+  .sources { margin-top: 18px; font-size: 12.5px; color: var(--ink-faint); }
+  .sources a { word-break: break-all; }
+
+  /* ---- Cheat sheet grid ---- */
+  .cheatsheet { margin: 36px 0 8px; }
+  .cheatsheet h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--ink-faint); margin: 0 0 4px; }
+  .cheatsheet .cheat-sub { color: var(--ink-dim); font-size: 14px; margin: 0 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(252px, 1fr)); gap: 12px; }
+  .cheat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 13px 15px; transition: border-color .15s; }
+  .cheat:hover { border-color: #36506e; }
+  .cheat h4 { margin: 0 0 6px; font-size: 14.5px; letter-spacing: -0.1px; }
+  .cheat .does { margin: 0 0 7px; font-size: 12.8px; color: var(--ink-dim); line-height: 1.45; }
+  .cheat .why { margin: 0; font-size: 12.5px; color: var(--accent-2); line-height: 1.45; }
+  .cheat .why::before { content: "▸\00a0"; color: var(--accent-2); }
+
+  /* ---- Back-to-top button ---- */
+  .totop {
+    position: fixed; right: 22px; bottom: 22px; z-index: 60;
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--accent); color: #0b1320; font-weight: 700;
+    font-size: 13px; font-family: var(--sans); letter-spacing: .2px;
+    border: none; border-radius: 999px; padding: 10px 16px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.45); cursor: pointer; text-decoration: none;
+    opacity: 0; transform: translateY(10px); pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease, filter .15s ease;
+  }
+  .totop.show { opacity: .96; transform: translateY(0); pointer-events: auto; }
+  .totop:hover { filter: brightness(1.08); opacity: 1; }
+  .totop:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  @media print { .totop { display: none !important; } }
 </style>
 </head>
 <body>
 
+<a id="top"></a>
 <header class="hero">
   <div class="wrap">
     <h1>LLM Gateway — Feature List &amp; Rationale</h1>
@@ -182,6 +227,34 @@
 
 <div class="wrap">
 
+  <section class="cheatsheet" id="cheatsheet">
+    <h2>Cheat sheet</h2>
+    <p class="cheat-sub">Every headline feature at a glance — what it does, and why that&rsquo;s good. Full detail and source paths are in the sections below.</p>
+    <div class="grid">
+
+      <div class="cheat"><h4>Dual-format native ingress</h4><p class="does">Accepts OpenAI <em>and</em> Anthropic wire formats verbatim.</p><p class="why">Existing SDKs work unchanged; provider-native features aren&rsquo;t lost.</p></div>
+      <div class="cheat"><h4>Content-block IR</h4><p class="does">One typed internal model for every request.</p><p class="why">Policy, redaction, audit written once — no lossy &ldquo;universal request.&rdquo;</p></div>
+      <div class="cheat"><h4>Typed provider extensions</h4><p class="does">Carries Anthropic <code class="inline">cache_control</code>, OpenAI <code class="inline">reasoning_effort</code>, Gemini safety settings.</p><p class="why">The feature you chose a model for survives the gateway.</p></div>
+      <div class="cheat"><h4>Four real adapters</h4><p class="does">Anthropic, OpenAI, Gemini, Ollama (+ any OpenAI-compatible).</p><p class="why">Genuine failover targets; runs on a laptop via Ollama.</p></div>
+      <div class="cheat"><h4>Logical model aliases</h4><p class="does">Callers request <code class="inline">tier-1-reasoning</code>, not a concrete model.</p><p class="why">Swap or reprice models without any caller redeploying.</p></div>
+      <div class="cheat"><h4>Failover router</h4><p class="does">4 triggers; commits on first streamed token.</p><p class="why">Survives provider 429s/outages without corrupting a live stream.</p></div>
+      <div class="cheat"><h4>Strict capability negotiation</h4><p class="does"><code class="inline">422</code> on mismatch; explicit opt-in degrade.</p><p class="why">No silently-dropped images or tools — bugs caught at change-time.</p></div>
+      <div class="cheat"><h4>Three-tuple identity</h4><p class="does">workload · user · agent, with RFC 8693 on-behalf-of.</p><p class="why">&ldquo;Which agent, for which user&rdquo; is answerable and auditable.</p></div>
+      <div class="cheat"><h4>JWKS / HS256 / mTLS auth</h4><p class="does">OIDC (RS/ES), shared-secret, and client-cert paths.</p><p class="why">Plugs into Keycloak/Okta/Entra; the gateway stores no passwords.</p></div>
+      <div class="cheat"><h4>OPA policy boundary</h4><p class="does">Authorization decided in external, versioned Rego.</p><p class="why">Change who-can-do-what without a redeploy; every decision logged.</p></div>
+      <div class="cheat"><h4>Multi-dimensional quotas</h4><p class="does">Token buckets over tenant × principal × model × route.</p><p class="why">One runaway agent can&rsquo;t starve the rest of the fleet.</p></div>
+      <div class="cheat"><h4>Dollar budgets</h4><p class="does">Reserve projected cost at admit; settle actual at stream end.</p><p class="why">A hard, real-time cost ceiling — not a surprise monthly invoice.</p></div>
+      <div class="cheat"><h4>PII filter chain</h4><p class="does">Luhn-verified detectors; per-tenant redact/block/allow.</p><p class="why">Sensitive data is caught at the single egress before it leaves.</p></div>
+      <div class="cheat"><h4>Hash-chained audit</h4><p class="does">SHA-256 append-only log with <code class="inline">Verify()</code>.</p><p class="why">Cryptographically provable, tamper-evident &ldquo;who did what.&rdquo;</p></div>
+      <div class="cheat"><h4>MCP gateway + approvals</h4><p class="does">Governed tool calls; pause-and-resume on sensitive tools.</p><p class="why">No unapproved write/destructive tool call ever reaches a backend.</p></div>
+      <div class="cheat"><h4>Batch &amp; multimodal</h4><p class="does">Batches, audio, image gen, embeddings — same path.</p><p class="why">All model traffic stays under one governed control plane.</p></div>
+      <div class="cheat"><h4>Cloud-agnostic</h4><p class="does"><code class="inline">docker compose up</code> locally; Helm for any k8s.</p><p class="why">Runs on a laptop, lifts to any cloud — no SaaS lock-in.</p></div>
+      <div class="cheat"><h4>Signed supply chain</h4><p class="does">cosign + SBOM + Trivy; distroless nonroot image.</p><p class="why">Passes procurement; minimal runtime attack surface.</p></div>
+      <div class="cheat"><h4>Hardened vs known CVE classes</h4><p class="does">No DB-lookup auth, no code-from-config, no caller-set egress.</p><p class="why">Removes the exact primitives recent LiteLLM exploits relied on.</p></div>
+
+    </div>
+  </section>
+
   <nav class="toc">
     <h2>On this page</h2>
     <ol>
@@ -202,6 +275,7 @@
       <li><a href="#ops">Operations &amp; supply chain</a></li>
       <li><a href="#litellm"><strong>The LiteLLM problem set</strong></a></li>
       <li><a href="#compare"><strong>Comparative analysis</strong></a></li>
+      <li><a href="#security"><strong>Recent LiteLLM CVEs &amp; how this architecture addresses them</strong></a></li>
     </ol>
   </nav>
 
@@ -814,6 +888,83 @@
     </div>
   </section>
 
+  <!-- ===================== SECURITY / CVEs ===================== -->
+  <section class="cat" id="security">
+    <h2>18 · Recent LiteLLM CVEs &amp; how this architecture addresses them</h2>
+    <p class="cat-intro">
+      Through late 2025 and into 2026, LiteLLM disclosed a cluster of serious vulnerabilities — including a
+      <strong>pre-authentication SQL injection (CVE-2026-42208, CVSS&nbsp;9.3)</strong> that was exploited in the
+      wild roughly 26–36 hours after disclosure, a config-endpoint privilege escalation leading to remote code
+      execution, an SSRF that could exfiltrate provider keys, a JWT session-cache collision, and a homegrown
+      credential store flaw. Below, each is mapped to its verified root cause and to the specific architectural
+      choice in this gateway that <em>removes the primitive</em> the exploit depended on. This is attack-surface
+      reduction by design — see the honest caveats at the end; it is not a claim of immunity.
+    </p>
+
+    <div class="feature cvecard">
+      <div class="cve-badges"><span class="sev crit">CRITICAL · CVSS 9.3</span><span class="cve">CVE-2026-42208</span><span class="cve">pre-auth SQL injection</span><span class="cve">exploited in the wild</span></div>
+      <h3>Pre-authentication SQL injection in API-key verification</h3>
+      <div class="ll"><span class="label">LiteLLM root cause (verified)</span><p>The Bearer token from the <code class="inline">Authorization</code> header was concatenated directly into a <code class="inline">SELECT … FROM LiteLLM_VerificationToken WHERE api_key = '…'</code> with no parameter binding, reachable <em>before</em> auth was decided via the error-logging path. A single quote escaped the literal; <code class="inline">UNION SELECT</code> then read the master key, upstream provider credentials, and the Postgres DSN. Any client reaching the port could exploit it.</p></div>
+      <div class="why"><span class="label">How this architecture removes the primitive</span><p>The auth hot path performs <strong>no database query at all</strong> — tokens are verified <em>cryptographically</em> (HMAC-SHA256 or RSA/ECDSA against JWKS), so caller-supplied bytes never reach a SQL statement during authentication (<code>internal/auth/jwt.go</code>, <code>jwks.go</code> — these files import no SQL package). Where the gateway does use Postgres (audit, approvals), <strong>every</strong> query uses pgx bind parameters (<code class="inline">$1…$N</code>); there is no <code class="inline">fmt.Sprintf</code>-built SQL anywhere in the tree, and even the Postgres <code class="inline">NOTIFY</code> uses the parameterized <code class="inline">pg_notify($1,$2)</code> form. The "concatenate input into a query" pattern simply does not exist.</p></div>
+      <p class="src"><span class="lbl">addressed by</span> <a href="#identity">§6 Identity</a> · <code>internal/auth/</code>, <code>internal/audit/postgres.go</code>, <code>internal/mcp/approval/postgres.go</code></p>
+    </div>
+
+    <div class="feature cvecard">
+      <div class="cve-badges"><span class="sev crit">CRITICAL</span><span class="cve">CVE-2026-35029</span><span class="cve">CVE-2024-6825</span><span class="cve">config → RCE</span></div>
+      <h3>Config-endpoint privilege escalation → remote code execution</h3>
+      <div class="ll"><span class="label">LiteLLM root cause (verified)</span><p>The <code class="inline">/config/update</code> endpoint lacked admin-role validation, so any authenticated user could modify proxy configuration and environment variables — and, because configuration can register attacker-controlled Python callback handlers, escalate to remote code execution. A related earlier RCE (CVE-2024-6825) and a 2026 bypass of its fix stem from the same "config can load code" design.</p></div>
+      <div class="why"><span class="label">How this architecture removes the primitive</span><p>There is <strong>no runtime endpoint that loads code</strong>, and the data plane has no mutable in-process config route. Configuration is YAML/Git-backed (<code>internal/registry/yaml.go</code>) and authorization policy is <strong>Rego evaluated by OPA</strong> — declarative and sandboxed, not executable Python. The binary is statically compiled Go with no dynamic module import / <code class="inline">eval</code> / plugin-by-string mechanism, so the "register an attacker-controlled handler" primitive has no analog. Every privileged action is gated by an OPA decision over the three-tuple actor (<code>internal/policy/opa.go</code>), not an unchecked role.</p></div>
+      <p class="src"><span class="lbl">addressed by</span> <a href="#policy">§7 Policy</a>, <a href="#tenancy">§13 Config</a> · <code>internal/registry/yaml.go</code>, <code>internal/policy/opa.go</code></p>
+    </div>
+
+    <div class="feature cvecard">
+      <div class="cve-badges"><span class="sev crit">CRITICAL</span><span class="cve">SSRF (api_base)</span><span class="cve">Pwn2Own full-chain</span><span class="cve">key exfiltration</span></div>
+      <h3>SSRF via caller-controlled provider endpoint → provider-key exfiltration</h3>
+      <div class="ll"><span class="label">LiteLLM root cause (verified)</span><p>A caller could supply an attacker-controlled <code class="inline">api_base</code>, causing the proxy to send a request — <em>with the upstream provider’s API key in the <code class="inline">Authorization</code> header</em> — to an arbitrary domain, exfiltrating the key. A Pwn2Own entry chained an SSRF of this kind with code injection to take full system control.</p></div>
+      <div class="why"><span class="label">How this architecture removes the primitive</span><p>Upstream endpoints are <strong>never caller-controlled</strong>. The IR request object has no <code class="inline">api_base</code>/URL field at all; a caller picks a logical alias, which the registry resolves to operator-defined <code class="inline">(provider, model)</code> pairs whose base URLs come only from adapter <code class="inline">Config</code> (<code>internal/llm/router/router.go</code>, <code>internal/registry/</code>). Provider keys are loaded server-side per tenant from Vault and attached only to the operator-fixed destination. The optional region filter (<code>internal/compliance/region.go</code>) further constrains egress to allow-listed regions. There is no request field through which to redirect traffic.</p></div>
+      <p class="src"><span class="lbl">addressed by</span> <a href="#routing">§4 Routing</a>, <a href="#providers">§3 Providers</a>, <a href="#compliance">§14 Residency</a> · <code>internal/ir/request.go</code> (no URL field), <code>internal/llm/router/router.go</code></p>
+    </div>
+
+    <div class="feature cvecard">
+      <div class="cve-badges"><span class="sev high">HIGH · conditional</span><span class="cve">CVE-2026-35030</span><span class="cve">auth bypass</span><span class="cve">session collision</span></div>
+      <h3>Authentication bypass via truncated session-cache key</h3>
+      <div class="ll"><span class="label">LiteLLM root cause (verified)</span><p>When JWT auth was enabled, LiteLLM cached OIDC userinfo using <code class="inline">token[:20]</code> — the first 20 characters of the token — as the cache key. An attacker could forge a token whose prefix collided with another user’s cache entry and inherit that user’s session. (Affected only deployments that explicitly enabled JWT auth.)</p></div>
+      <div class="why"><span class="label">How this architecture removes the primitive</span><p>The JWKS verifier <strong>does not cache user sessions keyed by token bytes</strong>. It caches <em>public keys</em> by <code class="inline">kid</code> and verifies every token’s signature cryptographically on every request, deriving identity from the verified claims each time (<code>internal/auth/jwks.go</code>). The only other cache — OPA decisions — is keyed by a stable hash of the <em>full</em> canonical decision input, never a truncated token prefix (<code>internal/policy/opa.go</code>, <code class="inline">cacheKeyOf</code>). There is no truncated-key lookup to collide against.</p></div>
+      <p class="src"><span class="lbl">addressed by</span> <a href="#identity">§6 Identity</a> · <code>internal/auth/jwks.go</code>, <code>internal/policy/opa.go</code></p>
+    </div>
+
+    <div class="feature cvecard">
+      <div class="cve-badges"><span class="sev high">HIGH</span><span class="cve">GHSA-69x8-hrgq-fjj8</span><span class="cve">info disclosure</span><span class="cve">credential replay</span></div>
+      <h3>Homegrown credential store: unsalted hashes returned and replayable</h3>
+      <div class="ll"><span class="label">LiteLLM root cause (verified)</span><p>User passwords were stored as <strong>unsalted SHA-256</strong> hashes; endpoints returned those hashes to authenticated users; and the login path accepted the raw hash itself as a valid credential — turning a read-only disclosure into a full authentication bypass.</p></div>
+      <div class="why"><span class="label">How this architecture removes the primitive</span><p>The gateway <strong>is not in the credential-storage business</strong>. It stores no user passwords and no password hashes; authentication is delegated entirely to an external IdP (Keycloak / Okta / Entra) via OIDC JWT, or to mTLS workload certs (<code>internal/auth/</code>). There is nothing to hash badly, nothing to return, and nothing to replay — the whole vulnerability class is absent because the responsibility is delegated to systems built for it.</p></div>
+      <p class="src"><span class="lbl">addressed by</span> <a href="#identity">§6 Identity</a> · <code>internal/auth/</code> (no password store; verified — no <code class="inline">password</code>/<code class="inline">bcrypt</code> in the tree)</p>
+    </div>
+
+    <div class="fair">
+      <h3>Blast-radius containment — even if a bug exists</h3>
+      <p>Removing a primitive lowers the odds of a given class; defense-in-depth limits the damage if something is still found:</p>
+      <p><strong>Minimal runtime.</strong> The container is distroless <code class="inline">nonroot</code> with no shell, package manager, or interpreter (<code>deploy/compose/Dockerfile.gateway</code>), and the Helm <code class="inline">securityContext</code> sets a read-only root filesystem and drops all capabilities — so an RCE has little to act on. <strong>Key isolation.</strong> Provider keys are per-tenant from Vault, so compromising one tenant’s path doesn’t expose a shared master key. <strong>Detectability.</strong> The hash-chained audit log makes intrusion and tampering evident after the fact (<code>internal/audit/audit.go</code>). <strong>No single secrets table.</strong> Unlike a proxy whose DB holds the master key plus every upstream credential, secrets live in Vault/KMS, not one injectable row store.</p>
+    </div>
+
+    <div class="caveat">
+      <h3>Honest caveats</h3>
+      <p>This gateway is younger and far less scrutinized than LiteLLM; "no known CVEs" partly reflects that it has not yet faced the same adversarial attention or a Pwn2Own entry — not proof of superiority. <strong>Any software can contain vulnerabilities, including this one.</strong></p>
+      <p>The defensible claim is narrow and specific: the gateway’s design <em>eliminates the exact primitives</em> these LiteLLM exploits relied upon — DB-lookup-based auth, dynamic code loading from config, caller-controlled egress, truncated-key session caches, and a homegrown password store. That reduces the likelihood and severity of these <em>classes</em>; it does not guarantee immunity. A third-party penetration test and a continuous vulnerability-scanning program (Trivy is wired into the build; see §15) remain necessary before any production claim.</p>
+    </div>
+
+    <div class="sources">
+      Sources (verified at authoring time, May 2026):
+      LiteLLM security hardening advisory (docs.litellm.ai/blog/security-hardening-april-2026);
+      LiteLLM CVE-2026-42208 advisory (docs.litellm.ai/blog/cve-2026-42208-litellm-proxy-sql-injection);
+      Sysdig Threat Research, CVE-2026-42208 analysis;
+      BleepingComputer &amp; SecurityWeek reporting on in-the-wild exploitation;
+      CCB Belgium advisory on CVE-2026-42208;
+      NSIDE Attack Logic advisory NSIDE-SA-2026-002 (CVE-2024-6825 RCE fix bypass).
+      CVE identifiers and technical details are paraphrased from these public advisories; verify current status against the NVD and the LiteLLM project before relying on them.
+    </div>
+  </section>
+
   <footer>
     <p>
       Generated for <code>github.com/nbalawat/agent-mcp-llm-gateway</code>.
@@ -825,5 +976,18 @@
   </footer>
 
 </div>
+
+<a href="#top" class="totop" id="toTop" aria-label="Back to top">&uarr;&nbsp;Top</a>
+<script>
+  (function () {
+    var btn = document.getElementById('toTop');
+    function update() {
+      if (window.scrollY > 500) { btn.classList.add('show'); }
+      else { btn.classList.remove('show'); }
+    }
+    window.addEventListener('scroll', update, { passive: true });
+    update();
+  })();
+</script>
 </body>
 </html>
