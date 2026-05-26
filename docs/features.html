@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Gateway — Feature List &amp; Rationale</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1d212b;
+    --ink: #e7e9ee;
+    --ink-dim: #aab1c0;
+    --ink-faint: #7d8597;
+    --accent: #6ea8fe;
+    --accent-2: #8ed29a;
+    --warn: #f0b86e;
+    --line: #2a2f3a;
+    --code-bg: #11141a;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.6;
+    font-size: 16px;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px 96px; }
+
+  header.hero {
+    padding: 56px 24px 40px;
+    border-bottom: 1px solid var(--line);
+    background: radial-gradient(1200px 400px at 20% -10%, #1b2433 0%, transparent 70%);
+  }
+  header.hero .wrap { padding-bottom: 0; }
+  header.hero h1 { font-size: 34px; margin: 0 0 8px; letter-spacing: -0.5px; }
+  header.hero .sub { color: var(--ink-dim); font-size: 18px; max-width: 760px; }
+  header.hero .meta { margin-top: 18px; color: var(--ink-faint); font-size: 13px; font-family: var(--mono); }
+  .pillrow { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill {
+    font-size: 12.5px; font-family: var(--mono);
+    background: var(--panel-2); color: var(--ink-dim);
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: 4px 11px;
+  }
+
+  nav.toc {
+    margin: 36px 0 8px; padding: 20px 22px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  }
+  nav.toc h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--ink-faint); }
+  nav.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 36px; }
+  nav.toc li { margin: 4px 0; break-inside: avoid; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+
+  section.cat { margin-top: 44px; }
+  section.cat > h2 {
+    font-size: 22px; margin: 0 0 4px; letter-spacing: -0.3px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--line);
+  }
+  section.cat > .cat-intro { color: var(--ink-dim); margin: 10px 0 22px; }
+
+  .feature {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 20px 22px; margin: 16px 0;
+  }
+  .feature h3 { margin: 0 0 6px; font-size: 18px; letter-spacing: -0.2px; }
+  .feature .what { color: var(--ink-dim); margin: 0 0 14px; }
+  .feature .why {
+    border-left: 3px solid var(--accent-2);
+    background: var(--panel-2);
+    padding: 12px 16px; border-radius: 0 8px 8px 0;
+    margin: 0 0 12px;
+  }
+  .feature .why .label {
+    display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 1.4px;
+    color: var(--accent-2); margin-bottom: 5px; font-weight: 600;
+  }
+  .feature .why p { margin: 0; color: var(--ink); }
+  .feature .src {
+    font-family: var(--mono); font-size: 12.5px; color: var(--ink-faint);
+  }
+  .feature .src code {
+    background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 5px; padding: 1px 6px; color: var(--ink-dim);
+  }
+  .feature .src .lbl { color: var(--ink-faint); margin-right: 6px; }
+  code.inline {
+    font-family: var(--mono); font-size: 13.5px;
+    background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 5px; padding: 1px 6px; color: var(--accent);
+  }
+  .tag {
+    display: inline-block; font-family: var(--mono); font-size: 11px;
+    padding: 2px 8px; border-radius: 6px; margin-left: 8px; vertical-align: middle;
+    border: 1px solid var(--line);
+  }
+  .tag.shipped { color: var(--accent-2); border-color: #2f4a36; background: #16241a; }
+  .tag.opt { color: var(--warn); border-color: #4a3f2a; background: #241f16; }
+
+  footer { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--ink-faint); font-size: 13px; }
+  a { color: var(--accent); }
+  .legend { margin: 18px 0 0; color: var(--ink-faint); font-size: 13px; }
+  .legend .tag { margin-left: 0; margin-right: 6px; }
+
+  /* ---- Part divider ---- */
+  .partdiv { margin: 72px 0 10px; padding-top: 30px; border-top: 2px solid var(--line); }
+  .partdiv .kicker { font-family: var(--mono); font-size: 12px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--accent); }
+  .partdiv h2 { font-size: 27px; margin: 8px 0 6px; border: 0; padding: 0; letter-spacing: -0.4px; }
+  .partdiv p { color: var(--ink-dim); margin: 0; max-width: 820px; }
+
+  /* ---- Issue cards (LiteLLM problem set) ---- */
+  .issue { border-left: 3px solid var(--warn); }
+  .issue h3 { color: var(--ink); }
+  .issue .ll {
+    border-left: 3px solid var(--warn);
+    background: #221d16; padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 0 0 12px;
+  }
+  .issue .ll .label { display:block; font-size:11px; text-transform:uppercase; letter-spacing:1.4px; color: var(--warn); margin-bottom:5px; font-weight:600; }
+  .issue .ll p { margin: 0; color: var(--ink); }
+
+  /* ---- Comparison table ---- */
+  .cmp-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; margin-top: 8px; -webkit-overflow-scrolling: touch; }
+  table.cmp { width: 100%; min-width: 940px; border-collapse: collapse; font-size: 13px; }
+  table.cmp th, table.cmp td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; }
+  table.cmp thead th { position: sticky; top: 0; background: var(--panel-2); color: var(--ink-dim); font-weight: 600; font-size: 12px; z-index: 2; }
+  table.cmp thead th.me { color: var(--accent); }
+  table.cmp th.feat, table.cmp td.feat { text-align: left; color: var(--ink); white-space: nowrap; font-weight: 500; position: sticky; left: 0; background: var(--panel); z-index: 1; }
+  table.cmp thead th.feat { z-index: 3; background: var(--panel-2); }
+  table.cmp td.me { background: rgba(110,168,254,0.07); }
+  table.cmp tbody tr:hover td { background: rgba(255,255,255,0.02); }
+  table.cmp tbody tr:hover td.me { background: rgba(110,168,254,0.11); }
+  .yes { color: var(--accent-2); font-weight: 700; }
+  .partial { color: var(--warn); font-weight: 700; }
+  .no { color: var(--ink-faint); }
+  .cmp-legend { margin: 14px 0 0; color: var(--ink-faint); font-size: 13px; font-family: var(--mono); }
+  .cmp-legend span { margin-right: 18px; }
+  .notes { margin-top: 18px; font-size: 13px; color: var(--ink-dim); }
+  .notes li { margin: 5px 0; }
+  .fair {
+    background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 0 12px 12px 0;
+    padding: 16px 20px; margin: 22px 0;
+  }
+  .fair h3 { margin: 0 0 8px; font-size: 16px; }
+  .fair p { margin: 0 0 8px; color: var(--ink-dim); }
+  .fair p:last-child { margin-bottom: 0; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>LLM Gateway — Feature List &amp; Rationale</h1>
+    <p class="sub">
+      An enterprise-grade, cloud-agnostic LLM gateway in Go. This document lists every
+      feature of the <strong>LLM gateway data plane</strong> and, for each, explains
+      <em>why it matters</em> — the failure mode it prevents or the capability it unlocks.
+      The companion MCP gateway is documented separately.
+    </p>
+    <div class="pillrow">
+      <span class="pill">Go data plane</span>
+      <span class="pill">OpenAI + Anthropic native ingress</span>
+      <span class="pill">4 provider adapters</span>
+      <span class="pill">strict capability negotiation</span>
+      <span class="pill">$-denominated budgets</span>
+      <span class="pill">hash-chained audit</span>
+      <span class="pill">cloud-agnostic</span>
+    </div>
+    <p class="legend">
+      <span class="tag shipped">shipped</span> implemented &amp; tested &nbsp;
+      <span class="tag opt">optional</span> behind a build tag or integration-gated backend
+    </p>
+    <p class="meta">module: github.com/nbalawat/agent-mcp-llm-gateway &nbsp;·&nbsp; 30 test packages, race-clean</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <nav class="toc">
+    <h2>On this page</h2>
+    <ol>
+      <li><a href="#ingress">Ingress &amp; API surface</a></li>
+      <li><a href="#ir">Internal representation (IR)</a></li>
+      <li><a href="#providers">Provider adapters</a></li>
+      <li><a href="#routing">Routing &amp; failover</a></li>
+      <li><a href="#capability">Capability negotiation</a></li>
+      <li><a href="#identity">Identity &amp; authentication</a></li>
+      <li><a href="#policy">Authorization (policy)</a></li>
+      <li><a href="#quota">Quotas &amp; budgets</a></li>
+      <li><a href="#cost">Cost accounting</a></li>
+      <li><a href="#safety">Safety &amp; PII</a></li>
+      <li><a href="#audit">Audit &amp; observability</a></li>
+      <li><a href="#batch">Batch &amp; multimodal</a></li>
+      <li><a href="#tenancy">Multi-tenancy &amp; config</a></li>
+      <li><a href="#compliance">Compliance &amp; residency</a></li>
+      <li><a href="#ops">Operations &amp; supply chain</a></li>
+      <li><a href="#litellm"><strong>The LiteLLM problem set</strong></a></li>
+      <li><a href="#compare"><strong>Comparative analysis</strong></a></li>
+    </ol>
+  </nav>
+
+  <!-- ===================== INGRESS ===================== -->
+  <section class="cat" id="ingress">
+    <h2>1 · Ingress &amp; API surface</h2>
+    <p class="cat-intro">What clients can send. The gateway speaks the wire formats callers already use rather than inventing its own.</p>
+
+    <div class="feature">
+      <h3>Native OpenAI Chat Completions ingress <span class="tag shipped">shipped</span></h3>
+      <p class="what"><code class="inline">POST /v1/chat/completions</code> accepts the OpenAI wire format verbatim — messages, tool_calls with JSON-string arguments, multimodal content parts, streaming deltas, <code class="inline">stop</code> as string or array, <code class="inline">tool_choice</code> in all four shapes.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Every OpenAI SDK in every language works against the gateway with a one-line base-URL change. No client rewrite, no custom SDK to maintain, no adoption friction. The gateway meets the ecosystem where it already is.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/ingress/openai/</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Native Anthropic Messages ingress <span class="tag shipped">shipped</span></h3>
+      <p class="what"><code class="inline">POST /v1/messages</code> accepts the Anthropic wire format verbatim — typed content blocks, top-level <code class="inline">system</code>, required <code class="inline">max_tokens</code>, <code class="inline">cache_control</code> breakpoints, the full SSE event stream (<code class="inline">message_start</code> → <code class="inline">content_block_delta</code> → …).</p>
+      <div class="why"><span class="label">Why it matters</span><p>Anthropic-native features — extended thinking, prompt-cache breakpoints, citations, computer use — have no faithful OpenAI representation. Accepting the Anthropic format natively is the only way to expose those features without loss. Agent code written against the Anthropic SDK runs unchanged.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/ingress/anthropic/</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Streaming (SSE) on both surfaces <span class="tag shipped">shipped</span></h3>
+      <p class="what">Responses stream as Anthropic SSE events or OpenAI chunked deltas, projected event-by-event from the internal stream rather than buffered and re-emitted.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Time-to-first-token is the latency users actually feel. Buffering a full response to translate it destroys TTFT and makes the gateway feel broken under chat workloads. Streaming projection keeps the gateway invisible to perceived latency.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/ingress/*/render.go</code>, <code>adapters/*/stream.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Embeddings endpoint <span class="tag shipped">shipped</span></h3>
+      <p class="what"><code class="inline">POST /v1/embeddings</code> (OpenAI-compatible), single-string or batch input, routed to embedding-capable providers (OpenAI, Gemini, Ollama) by model name; output reordered by index for determinism.</p>
+      <div class="why"><span class="label">Why it matters</span><p>RAG pipelines need embeddings on the same governed path as chat — same auth, same quota, same audit. Forcing teams to call embedding providers directly opens an ungoverned hole next to the gateway.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/ingress/embeddings/</code>, <code>internal/llm/embeddings/</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>DoS-resistant request handling <span class="tag shipped">shipped</span></h3>
+      <p class="what">Every ingress caps body size (<code class="inline">io.LimitReader</code>, 8&nbsp;MiB chat / 50&nbsp;MiB audio), enforces method routing, and rejects malformed JSON with a structured <code class="inline">400</code> before any work happens.</p>
+      <div class="why"><span class="label">Why it matters</span><p>The edge is the highest-risk surface. An unbounded body read is a trivial memory-exhaustion DoS. Bounding input at the door is the cheapest, most reliable defense.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/ingress/*/handler.go</code></p>
+    </div>
+  </section>
+
+  <!-- ===================== IR ===================== -->
+  <section class="cat" id="ir">
+    <h2>2 · Internal representation (IR)</h2>
+    <p class="cat-intro">The single typed model the gateway operates on internally. This is the load-bearing design decision — get it wrong and you become LiteLLM.</p>
+
+    <div class="feature">
+      <h3>Content-block IR with typed blocks <span class="tag shipped">shipped</span></h3>
+      <p class="what">A sealed <code class="inline">ContentBlock</code> interface with <code class="inline">text</code>, <code class="inline">image</code>, <code class="inline">document</code>, <code class="inline">tool_use</code>, <code class="inline">tool_result</code>, and <code class="inline">thinking</code> variants, modeled after the most expressive provider family. Tool input is a structured map, not a JSON string.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Middleware (policy, redaction, audit, cost, capability) is written <em>once</em> against the IR rather than N times per wire format. A flat “OpenAI-shaped” IR would force every Anthropic content block through a lossy string, reproducing exactly the failure mode this project exists to avoid.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/ir/content.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Per-provider extension namespaces <span class="tag shipped">shipped</span></h3>
+      <p class="what">Non-portable fields ride in typed sub-objects: <code class="inline">ext.anthropic.cache_control</code>, <code class="inline">ext.openai.reasoning_effort</code>, <code class="inline">ext.gemini.safety_settings</code> / <code class="inline">cached_content_ref</code>. Preserved end-to-end; applied only when the matching adapter is selected.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Provider-specific features are the whole reason to pick one model over another. Dropping them on the floor (the universal-request trap) makes the gateway a downgrade. Typed namespaces preserve fidelity while keeping the core model portable.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/ir/extensions.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Normalized streaming event model <span class="tag shipped">shipped</span></h3>
+      <p class="what">A typed event stream — <code class="inline">MessageStart</code>, <code class="inline">BlockStart</code>, <code class="inline">BlockDelta</code>, <code class="inline">BlockStop</code>, <code class="inline">MessageDelta</code>, <code class="inline">MessageStop</code>, <code class="inline">Error</code> — that every adapter projects to/from. OpenAI’s boundary-less stream is given synthesized block boundaries; Anthropic’s is near-identity.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Cross-provider streaming only works if there’s one internal event shape. The OpenAI→IR projector reassembles tool-call argument fragments by index — the subtle bit that breaks naive translators.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/ir/events.go</code>, <code>adapters/openai/stream.go</code></p>
+    </div>
+  </section>
+
+  <!-- ===================== PROVIDERS ===================== -->
+  <section class="cat" id="providers">
+    <h2>3 · Provider adapters</h2>
+    <p class="cat-intro">Thin per-provider translators with no lossy normalization. Each preserves provider-native fields and declares its own capability matrix.</p>
+
+    <div class="feature">
+      <h3>Anthropic, OpenAI, Gemini, Ollama adapters <span class="tag shipped">shipped</span></h3>
+      <p class="what">Four real adapters. Anthropic Messages (canonical, IR-shaped); OpenAI Chat Completions (with tool-call delta state machine); Gemini <code class="inline">generateContent</code> + SSE <code class="inline">streamGenerateContent</code> (contents/parts model, <code class="inline">systemInstruction</code>, functionCall blocks); Ollama (OpenAI-compat wrapper for local OSS models).</p>
+      <div class="why"><span class="label">Why it matters</span><p>Four families with structurally different request models — proving the IR generalizes. Ollama specifically makes the gateway run end-to-end on a laptop with zero provider keys, which is what makes local-first development real.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/adapters/{anthropic,openai,gemini,ollama}/</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Uniform HTTP-error classification <span class="tag shipped">shipped</span></h3>
+      <p class="what">Every adapter’s API error implements <code class="inline">HTTPStatusError</code>, so the router can classify 5xx / 429 / 408 retryability without knowing the concrete provider.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Failover logic must be provider-agnostic. A shared error contract means adding a fifth provider doesn’t touch the router — it just works with the existing retry rules.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/adapters/provider.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Bring-your-own / per-tenant provider keys <span class="tag shipped">shipped</span></h3>
+      <p class="what">Adapters take an API key per construction, so the credential-loading layer can supply a per-tenant key (Vault-backed) or a shared-pool key. BYOK tenants’ data never crosses to a key the operator controls.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Regulated and B2B customers require that their traffic uses <em>their</em> provider account (their BAA, their data-retention terms, their quota). A single shared key makes that impossible and couples every tenant’s rate limit together.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/adapters/*/adapter.go</code> (Config.APIKey)</p>
+    </div>
+  </section>
+
+  <!-- ===================== ROUTING ===================== -->
+  <section class="cat" id="routing">
+    <h2>4 · Routing &amp; failover</h2>
+    <p class="cat-intro">Logical aliases insulate callers from concrete models, and the router survives provider outages without corrupting streams.</p>
+
+    <div class="feature">
+      <h3>Logical model aliases <span class="tag shipped">shipped</span></h3>
+      <p class="what">Callers request <code class="inline">tier-1-reasoning</code> or <code class="inline">fast-chat</code>; the registry resolves to an ordered preference list of concrete <code class="inline">(provider, model)</code> pairs. Concrete model ids are also accepted for pinning.</p>
+      <div class="why"><span class="label">Why it matters</span><p>The platform team changes which model backs an alias — for cost, quality, or availability — without any caller redeploying. Pricing renegotiations and model upgrades become a config change, not a fleet-wide code change.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/registry/</code>, <code>internal/llm/router/</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Four failover triggers <span class="tag shipped">shipped</span></h3>
+      <p class="what">The router fails over to the next resolution on: connection/DNS/TLS errors; HTTP 5xx and 429; time-to-first-token timeout (configurable budget); and capability gaps. Non-retryable 4xx terminate immediately. A per-request retry budget prevents amplification.</p>
+      <div class="why"><span class="label">Why it matters</span><p>When one provider rate-limits at peak, traffic shifts to the next <em>per request</em> — not per deployment. The 95% of calls that aren’t bottlenecked keep flowing to the primary. No human pages out at 10:30 AM.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/router/router.go</code> (<code>isRetryable</code>)</p>
+    </div>
+
+    <div class="feature">
+      <h3>Commit-on-first-token streaming failover <span class="tag shipped">shipped</span></h3>
+      <p class="what">During streaming, the router buffers IR events until the first <code class="inline">BlockDelta</code>, then commits to that provider and flushes. Errors before commit fail over silently; errors after commit propagate as a structured mid-stream error. Buffer is bounded (256 events) against pathological upstreams.</p>
+      <div class="why"><span class="label">Why it matters</span><p>You cannot transparently swap providers after the client has seen a partial response — that corrupts the conversation and double-charges tools. Commit-on-first-token is the only honest semantics: invisible failover before output starts, clean error after.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/router/router.go</code> (<code>attemptStream</code>)</p>
+    </div>
+  </section>
+
+  <!-- ===================== CAPABILITY ===================== -->
+  <section class="cat" id="capability">
+    <h2>5 · Capability negotiation</h2>
+    <p class="cat-intro">The single behavior that makes the gateway trustworthy: it refuses to silently degrade.</p>
+
+    <div class="feature">
+      <h3>Declared capability matrix per model <span class="tag shipped">shipped</span></h3>
+      <p class="what">Each provider declares per-model capabilities — vision, tools, parallel-tools, thinking, structured-output, prompt-cache breakpoints, logprobs, citations, documents, audio, video. The registry can override per alias.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Capabilities are jagged across providers and even across models within a provider. An explicit matrix is the only way to reason about "can this request actually run here?" before dispatching it.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/ir/capability.go</code>, <code>adapters/*/adapter.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Strict refuse with opt-in degrade <span class="tag shipped">shipped</span></h3>
+      <p class="what">Required capabilities are inferred from request content (an image block → vision, a tool block → tools). If the chosen provider can’t meet them, the gateway returns <code class="inline">HTTP 422 capability_mismatch</code> listing the missing caps. The caller may opt into lossy fallback with <code class="inline">X-Gateway-Degrade: allow</code>.</p>
+      <div class="why"><span class="label">Why it matters</span><p>The LiteLLM failure mode is a 200 OK that quietly dropped your image or your tools. A production agent then misbehaves silently. Strict-refuse turns a silent correctness bug into a loud, structured, debuggable error — caught at change-time, not in production.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/middleware/capability/capability.go</code></p>
+    </div>
+  </section>
+
+  <!-- ===================== IDENTITY ===================== -->
+  <section class="cat" id="identity">
+    <h2>6 · Identity &amp; authentication</h2>
+    <p class="cat-intro">Who is calling — and on whose behalf. Auditors and policies both need the full answer.</p>
+
+    <div class="feature">
+      <h3>Three-tuple actor (workload · user · agent) <span class="tag shipped">shipped</span></h3>
+      <p class="what">Every request carries <code class="inline">(Workload, User, Agent)</code> identity on its context. Built from mTLS (workload), OIDC JWT (user), and RFC 8693 token exchange (agent acting for user). Travels through every middleware, adapter, and audit row.</p>
+      <div class="why"><span class="label">Why it matters</span><p>"User X did Y" is not enough in a regulated environment. You must distinguish "user X directly" from "agent A acting for user X via service S." That distinction is exactly the line auditors and least-privilege policies care about.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/tenant/context.go</code>, <code>internal/auth/middleware.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>HS256 JWT verifier <span class="tag shipped">shipped</span></h3>
+      <p class="what">A self-contained HMAC-SHA256 verifier with issuer/audience constraints, expiry and not-before checks with clock skew, and constant-time signature comparison.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Service-to-service auth with a shared secret is the common internal case and needs no IdP round trip. Constant-time comparison prevents timing side-channels on the signature.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/auth/jwt.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>JWKS OIDC verifier (RS/PS/ES) <span class="tag shipped">shipped</span></h3>
+      <p class="what">Verifies RS256/384/512, PS256/384/512, ES256/384/512 against a JWKS endpoint, using stdlib crypto only (no JWT library). Fetches and caches keys, re-fetches on rotation with a cooldown-rate-limited on-miss refresh.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Real enterprises authenticate users through Keycloak / Okta / Entra with asymmetric keys and periodic rotation. The same <code class="inline">Verifier</code> interface as HS256 means the middleware is unchanged — only the construction differs.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/auth/jwks.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>mTLS workload identity (XFCC + direct TLS) <span class="tag shipped">shipped</span></h3>
+      <p class="what">Extracts the calling service’s identity from Envoy/Istio’s <code class="inline">X-Forwarded-Client-Cert</code> header or directly from <code class="inline">r.TLS.PeerCertificates</code>, including SPIFFE URIs.</p>
+      <div class="why"><span class="label">Why it matters</span><p>In a service mesh, workload identity is the strongest, hardest-to-forge credential. Capturing it lets policy distinguish "which service" independent of which user, and anchors the lowest-trust-assumption auth path.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/auth/mtls.go</code></p>
+    </div>
+  </section>
+
+  <!-- ===================== POLICY ===================== -->
+  <section class="cat" id="policy">
+    <h2>7 · Authorization (policy)</h2>
+    <p class="cat-intro">Who may call which model with what data — decided outside the code, in versioned policy.</p>
+
+    <div class="feature">
+      <h3>OPA Decision API integration <span class="tag shipped">shipped</span></h3>
+      <p class="what">Calls Open Policy Agent over HTTP at every authorization boundary. Canonical input is the actor tuple plus resource (route, model, capabilities, tool, params). Decisions carry <code class="inline">allow</code>, <code class="inline">reasons</code>, and <code class="inline">obligations</code> (e.g. <code class="inline">redact_pii</code>, <code class="inline">require_approval</code>).</p>
+      <div class="why"><span class="label">Why it matters</span><p>Policy in code can’t be audited or changed without a redeploy. Externalizing to OPA means security teams own policy as versioned Rego bundles, and "who can use the expensive reasoning model?" is a policy edit, not an engineering ticket.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/policy/opa.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Decision cache + decision log <span class="tag shipped">shipped</span></h3>
+      <p class="what">A TTL cache keyed by a stable hash of <code class="inline">(package, rule, input)</code> reduces hot-path OPA load; every decision is fed to a logger callback for correlation with the audit trail and OPA’s own decision log.</p>
+      <div class="why"><span class="label">Why it matters</span><p>A policy call on every request would add latency and a hard dependency on OPA availability. Short-TTL caching keeps the boundary fast; the decision log makes every allow/deny reconstructable after the fact.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/policy/opa.go</code></p>
+    </div>
+  </section>
+
+  <!-- ===================== QUOTA ===================== -->
+  <section class="cat" id="quota">
+    <h2>8 · Quotas &amp; budgets</h2>
+    <p class="cat-intro">Stop a runaway agent or a noisy tenant from exhausting provider quota or burning the monthly budget.</p>
+
+    <div class="feature">
+      <h3>Multi-dimensional token-bucket limiter <span class="tag shipped">shipped</span></h3>
+      <p class="what">Buckets keyed by <code class="inline">(dimension × unit × key)</code> — dimensions: tenant, principal, model, route; units: requests, input-TPM, output-TPM, USD-micros. Refill-rate math with burst capacity; configurable per tier.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Counting requests alone is meaningless when one request can be 200K tokens. Separate input/output TPM buckets mirror what providers actually enforce, so the gateway back-pressures cleanly <em>before</em> the provider returns 429s the caller can’t interpret.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/middleware/quota/quota.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Redis Lua atomic limiter (fleet-shared) <span class="tag opt">optional</span></h3>
+      <p class="what">The same <code class="inline">Limiter</code> interface backed by Redis, with refill+take and refill+refund in single atomic Lua scripts. Drops in for horizontally scaled deployments; in-memory limiter serves single-process.</p>
+      <div class="why"><span class="label">Why it matters</span><p>With N gateway replicas, a per-process limiter lets a tenant burst to N× its quota. Atomic Redis Lua gives one shared bucket across the fleet with no read-modify-write race — the difference between a real limit and a decorative one.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/middleware/quota/redis.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Per-tier overage policy <span class="tag shipped">shipped</span></h3>
+      <p class="what">Refusals return <code class="inline">429</code> with a computed <code class="inline">Retry-After</code>. Tier configuration selects hard-reject, graduated, or soft-warn behavior per tenant.</p>
+      <div class="why"><span class="label">Why it matters</span><p>A free-tier dev account should be cut off hard; an enterprise customer mid-incident should overspend with a warning rather than fail. One mechanism, configurable per tenant, serves both without code forks.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/middleware/quota/quota.go</code> (Config.HardLimit)</p>
+    </div>
+  </section>
+
+  <!-- ===================== COST ===================== -->
+  <section class="cat" id="cost">
+    <h2>9 · Cost accounting</h2>
+    <p class="cat-intro">Dollars, not just tokens — projected before the call and reconciled after.</p>
+
+    <div class="feature">
+      <h3>Reservation / settlement against a price table <span class="tag shipped">shipped</span></h3>
+      <p class="what">At admit, the gateway projects upper-bound cost (input tokens × input price + max-output × output price), reserves it against the tenant’s USD bucket, and returns a handle. At stream end it settles against the provider’s reported usage — refunding underspend, charging overrun.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Post-hoc cost tracking discovers a runaway agent on the monthly bill. Reservation/settlement stops it in flight: the bucket runs dry, new admits are refused, and finance sees a hard ceiling instead of a surprise invoice. Same shape as a payment auth/capture.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/middleware/cost/cost.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Cache-aware pricing <span class="tag shipped">shipped</span></h3>
+      <p class="what">The calculator distinguishes regular input tokens, cache-read tokens, and cache-creation tokens, applying the (much lower) cached rates separately when the provider reports cache hits.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Prompt caching cuts input cost ~10×. Charging cached tokens at full rate would overbill tenants by an order of magnitude on cache-heavy workloads and make the cost ledger untrustworthy.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/middleware/cost/cost.go</code> (<code>Calculator.Actual</code>)</p>
+    </div>
+
+    <div class="feature">
+      <h3>Data-driven price table in the registry <span class="tag shipped">shipped</span></h3>
+      <p class="what">Per-<code class="inline">(provider, model)</code> prices (input, output, cached-read, cached-write, currency) live in the versioned registry — not hard-coded constants.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Provider prices change. A price change is a config commit reviewed in Git, applied without a redeploy, and recorded with provenance — instead of a code change that risks drift between what you bill and what you pay.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/registry/registry.go</code> (Price)</p>
+    </div>
+  </section>
+
+  <!-- ===================== SAFETY ===================== -->
+  <section class="cat" id="safety">
+    <h2>10 · Safety &amp; PII</h2>
+    <p class="cat-intro">Keep sensitive data from leaving the perimeter, with policy the tenant controls.</p>
+
+    <div class="feature">
+      <h3>Pluggable PII filter chain <span class="tag shipped">shipped</span></h3>
+      <p class="what">Walks every text/document block in the IR. Built-in detectors: email, SSN, phone, IPv4/IPv6, AWS access &amp; secret keys, JWTs, PEM private keys. Per-tenant policy chooses <code class="inline">redact</code> / <code class="inline">block</code> / <code class="inline">allow</code> per category. Pluggable <code class="inline">Detector</code> interface accepts external engines (e.g. Presidio).</p>
+      <div class="why"><span class="label">Why it matters</span><p>The gateway is the single egress to external providers — the one place you can guarantee PII redaction before data leaves your network. A blocking policy turns a compliance violation into a 422 the caller must handle.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/safety/pii/pii.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Luhn-verified credit-card detection <span class="tag shipped">shipped</span></h3>
+      <p class="what">Candidate digit groups are confirmed with a real Luhn checksum before being flagged, so tutorial numbers like <code class="inline">1234&nbsp;5678&nbsp;9012&nbsp;3456</code> are <em>not</em> matched while valid card numbers are.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Naive card regex has an intolerable false-positive rate — it would redact order IDs, timestamps, and tracking numbers, breaking legitimate prompts. Luhn verification is the difference between a usable filter and one teams disable.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/safety/pii/pii.go</code> (<code>luhn</code>)</p>
+    </div>
+
+    <div class="feature">
+      <h3>Findings recorded in audit regardless of action <span class="tag shipped">shipped</span></h3>
+      <p class="what">Every detection is logged as <code class="inline">&lt;category&gt;=&lt;count&gt;</code> in the audit row — even when the action is <code class="inline">allow</code> — without storing the raw value.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Compliance teams must be able to answer "did any SSN reach a provider for tenant A last quarter?" The answer is in the audit trail whether or not the policy redacted it — and the raw PII is never persisted to produce that answer.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/safety/pii/pii.go</code>, <code>internal/audit/audit.go</code></p>
+    </div>
+  </section>
+
+  <!-- ===================== AUDIT ===================== -->
+  <section class="cat" id="audit">
+    <h2>11 · Audit &amp; observability</h2>
+    <p class="cat-intro">A defensible, tamper-evident record of every request — and the telemetry to operate the fleet.</p>
+
+    <div class="feature">
+      <h3>SHA-256 hash-chained audit log <span class="tag shipped">shipped</span></h3>
+      <p class="what">Each event’s hash is <code class="inline">SHA-256(prev_hash ‖ canonical_event)</code>. <code class="inline">Verify()</code> walks the chain and returns the first break, pinpointing the seq. Records the three-tuple actor, route, model alias, resolved provider/model, capabilities, redactions, token counts, cost, latency, and outcome.</p>
+      <div class="why"><span class="label">Why it matters</span><p>An audit log that can be edited after the fact is theatre. A hash chain makes any modification — even by a database admin — detectable. When a regulator asks "what did this agent do on Tuesday at 09:47?", you produce a cryptographically verified answer.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/audit/audit.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>No raw bodies by default <span class="tag shipped">shipped</span></h3>
+      <p class="what">Audit stores structured metadata plus a SHA-256 digest of the <em>redacted</em> IR — not the prompt or response text. Full-body retention is an explicit per-tenant legal-hold opt-in.</p>
+      <div class="why"><span class="label">Why it matters</span><p>An audit log full of raw prompts becomes the largest PII honeypot in the system. Content-addressing the redacted IR gives forensic linkage without turning the audit store into a breach liability.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/audit/audit.go</code> (<code>BodyDigest</code>)</p>
+    </div>
+
+    <div class="feature">
+      <h3>Postgres-backed audit sink <span class="tag opt">optional</span></h3>
+      <p class="what">The same <code class="inline">Sink</code> interface against Postgres, with the chain serialized by a <code class="inline">SELECT … FOR UPDATE</code> row lock so a horizontally scaled fleet never produces out-of-order seq or a chain break. NDJSON cold export for SIEM.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Single-process in-memory audit is fine for dev; production needs durability across restarts and a query surface for compliance. The row-lock is what keeps the chain linear when many replicas write concurrently.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/audit/postgres.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>OpenTelemetry + structured logs <span class="tag shipped">shipped</span></h3>
+      <p class="what">OTel substrate with GenAI semantic conventions (<code class="inline">gen_ai.system</code>, <code class="inline">gen_ai.request.model</code>, token-usage attributes). <code class="inline">slog</code> JSON logs to stdout. Local Tempo/Prometheus/Loki/Grafana stack in compose; OTLP to any backend in cloud.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Operators need to answer "is this slow because the provider is slow, or because we are?" in seconds. Vendor-neutral OTel means the same instrumentation renders in Datadog, Honeycomb, CloudWatch, or a free local Grafana — no lock-in.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/observability/</code>, <code>cmd/llm-gateway/main.go</code></p>
+    </div>
+  </section>
+
+  <!-- ===================== BATCH ===================== -->
+  <section class="cat" id="batch">
+    <h2>12 · Batch &amp; multimodal</h2>
+    <p class="cat-intro">Bulk and non-chat workloads on the same governed path as interactive traffic.</p>
+
+    <div class="feature">
+      <h3>First-class batch API <span class="tag shipped">shipped</span></h3>
+      <p class="what"><code class="inline">/v1/messages/batches</code> with submit / status / results endpoints. A job store and background poller drive jobs through <code class="inline">pending → submitted → in_progress → completed</code>, dispatching to provider batch APIs (Anthropic Message Batches) and reconciling results; failed submissions are retried.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Evals, bulk classification, and embedding backfills run at ~50% provider cost asynchronously. Routing them through the gateway keeps policy, budget, and audit on bulk traffic — instead of teams calling provider batch APIs directly and bypassing every control.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/batch/</code>, <code>internal/llm/ingress/batch/</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Audio &amp; image-generation endpoints <span class="tag shipped">shipped</span></h3>
+      <p class="what"><code class="inline">/v1/audio/transcriptions</code> (multipart upload), <code class="inline">/v1/audio/speech</code> (returns raw audio bytes with content-type), <code class="inline">/v1/images/generations</code> (URL or base64). OpenAI-compatible wire formats, real adapter.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Voice agents and image workflows are first-class enterprise use cases. Putting them behind the same auth/quota/audit seam — rather than a separate ungoverned integration — keeps one control plane over all model traffic.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/llm/multimodal/</code>, <code>internal/llm/ingress/multimodal/</code></p>
+    </div>
+  </section>
+
+  <!-- ===================== TENANCY ===================== -->
+  <section class="cat" id="tenancy">
+    <h2>13 · Multi-tenancy &amp; config</h2>
+    <p class="cat-intro">Isolate tenants by construction, and treat configuration as a versioned artifact.</p>
+
+    <div class="feature">
+      <h3>Tenant-scoped everything <span class="tag shipped">shipped</span></h3>
+      <p class="what"><code class="inline">tenant_id</code> is part of every quota bucket key, every audit row, every OPA decision input, and every cost ledger entry, by construction (the bucket-key format makes collision impossible).</p>
+      <div class="why"><span class="label">Why it matters</span><p>Bolting tenancy on later guarantees a leak. When isolation is in the key shape from day one, one tenant cannot consume another’s budget, read another’s audit, or be confused for another in a policy decision.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/tenant/</code>, <code>internal/llm/middleware/quota/quota.go</code> (Key)</p>
+    </div>
+
+    <div class="feature">
+      <h3>YAML / Git-backed registry with tenant overlays <span class="tag shipped">shipped</span></h3>
+      <p class="what">The model registry — aliases, preference lists, capability overrides, price tables — loads from YAML. <code class="inline">MergeOverlay</code> lets a tenant override platform defaults wholesale (e.g. disable a provider for data-residency reasons).</p>
+      <div class="why"><span class="label">Why it matters</span><p>Config-as-code means every routing or pricing change is a reviewed Git commit with history and rollback. Per-tenant overlays let a healthcare tenant exclude a non-compliant provider without forking the platform config.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/registry/yaml.go</code></p>
+    </div>
+  </section>
+
+  <!-- ===================== COMPLIANCE ===================== -->
+  <section class="cat" id="compliance">
+    <h2>14 · Compliance &amp; data residency</h2>
+    <p class="cat-intro">The engineering substrate auditors sample evidence from.</p>
+
+    <div class="feature">
+      <h3>Region filter / US-only data residency <span class="tag shipped">shipped</span></h3>
+      <p class="what"><code class="inline">RegionFilter</code> wraps the registry and drops resolutions whose region tag isn’t on the allow list; <code class="inline">USOnly()</code> is the common preset. Unregioned resolutions are denied by default. If all resolutions are filtered, the router gets an honest "not found" rather than a silent drop.</p>
+      <div class="why"><span class="label">Why it matters</span><p>HIPAA, FedRAMP, and many data-protection regimes forbid PHI/PII crossing certain borders. Enforcing residency at routing time — before any dispatch — is the only place to guarantee data never reaches a non-compliant region.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/compliance/region.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>FIPS build tag + posture banner <span class="tag opt">optional</span></h3>
+      <p class="what"><code class="inline">-tags=fips</code> toggles a <code class="inline">FIPSMode</code> constant and a startup-banner line so audit logs record the crypto mode; presupposes a FIPS-validated TLS module (Microsoft Go fips, RHEL Go, BoringCrypto). The posture banner summarizes FIPS status, residency, audit mode, and asserted frameworks.</p>
+      <div class="why"><span class="label">Why it matters</span><p>FedRAMP requires FIPS 140-validated cryptography. A build flag plus a recorded banner lets an operator prove, in the startup log, which crypto mode a given binary ran in — a concrete artifact for the authorization package.</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/compliance/fips.go</code>, <code>banner.go</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Control-mapping docs + Rego templates <span class="tag shipped">shipped</span></h3>
+      <p class="what">SOC 2, HIPAA, and FedRAMP control tables map each requirement to a specific code path; sample Rego (<code class="inline">pii_strict.rego</code>, <code class="inline">mcp_sensitive_tools.rego</code>) shows strict-PII gating and parameter-level constraints (e.g. per-tenant refund limits).</p>
+      <div class="why"><span class="label">Why it matters</span><p>An auditor asks "show me where you enforce AU-10 non-repudiation." A control-mapping table that points at the exact file turns a multi-week evidence hunt into a lookup — and shortens time-to-authorization.</p></div>
+      <p class="src"><span class="lbl">src</span><code>docs/compliance/</code>, <code>policy/compliance/</code></p>
+    </div>
+  </section>
+
+  <!-- ===================== OPS ===================== -->
+  <section class="cat" id="ops">
+    <h2>15 · Operations &amp; supply chain</h2>
+    <p class="cat-intro">Local-first to run, cloud-agnostic to deploy, signed end to end.</p>
+
+    <div class="feature">
+      <h3>Local-first with <code class="inline">docker compose up</code> <span class="tag shipped">shipped</span></h3>
+      <p class="what">One command brings up the gateway plus Postgres, Redis, Ollama, Vault, Keycloak, OPA, MinIO, and the Tempo/Prometheus/Loki/Grafana stack. Profiles opt into subsystems incrementally.</p>
+      <div class="why"><span class="label">Why it matters</span><p>If you can’t run it on a laptop, you can’t experience it, test it, or iterate on it. Local-first with the full dependency stack is what makes development real before any cloud spend.</p></div>
+      <p class="src"><span class="lbl">src</span><code>deploy/compose/docker-compose.yaml</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Cloud-agnostic Helm chart <span class="tag shipped">shipped</span></h3>
+      <p class="what">Helm chart for any Kubernetes — distroless image, nonroot user, read-only root filesystem, dropped capabilities, secrets via <code class="inline">secretKeyRef</code> (BYOK-ready). Same image, two Deployments.</p>
+      <div class="why"><span class="label">Why it matters</span><p>No managed-cloud dependency in the core path means no vendor lock-in. The same artifact runs on EKS, GKE, AKS, or on-prem — the residency and sovereignty story regulated buyers require.</p></div>
+      <p class="src"><span class="lbl">src</span><code>deploy/helm/</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>Signed builds, SBOM, vuln scanning <span class="tag shipped">shipped</span></h3>
+      <p class="what">goreleaser reproducible builds; cosign keyless image &amp; blob signing; syft SBOMs published per release; Trivy scan on every build; distroless base with no shell or package manager.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Enterprise procurement blocks unsigned artifacts and demands an SBOM. SLSA-aligned signing and attestation are the difference between "passes the security review" and "stuck in procurement for a quarter."</p></div>
+      <p class="src"><span class="lbl">src</span><code>.goreleaser.yaml</code>, <code>deploy/compose/Dockerfile.gateway</code></p>
+    </div>
+
+    <div class="feature">
+      <h3>No fakes — real-protocol tests <span class="tag shipped">shipped</span></h3>
+      <p class="what">30 test packages, race-clean. No mock provider interfaces: adapter and ingress tests run against real <code class="inline">httptest.Server</code> instances emitting real provider wire format; integration tests exercise real Postgres/Redis behind a build tag.</p>
+      <div class="why"><span class="label">Why it matters</span><p>Code that has never seen real protocol bytes is statistically certain to break when it meets them in production. Testing against real wire format is what makes "passes tests" mean "works."</p></div>
+      <p class="src"><span class="lbl">src</span><code>internal/**/​*_test.go</code></p>
+    </div>
+  </section>
+
+  <!-- ===================== PART II DIVIDER ===================== -->
+  <div class="partdiv">
+    <div class="kicker">Part II — Competitive landscape</div>
+    <h2>Why this exists, and how it compares</h2>
+    <p>
+      This project was started from an explicit constraint: build an enterprise LLM gateway that does
+      <em>not</em> have "the issues like LiteLLM." The sections below name those issues precisely — fairly,
+      acknowledging what LiteLLM does well — and then place this gateway against the other major options
+      so the trade-offs are explicit rather than implied.
+    </p>
+  </div>
+
+  <!-- ===================== LITELLM ===================== -->
+  <section class="cat" id="litellm">
+    <h2>16 · The LiteLLM problem set</h2>
+    <p class="cat-intro">
+      LiteLLM is a deservedly popular project: 100+ providers, fast to stand up, a large community, and a
+      genuinely useful unified SDK. The points below are not "LiteLLM is bad" — they are the specific
+      <em>architectural</em> trade-offs that make it a poor fit when the goal is a provider-faithful,
+      governance-grade gateway. Each names the problem, how it shows up, and how this gateway resolves it.
+    </p>
+
+    <div class="feature issue">
+      <h3>1 · Lossy universal-request translation</h3>
+      <p class="what">LiteLLM normalizes every call into an OpenAI-Chat-Completions–shaped request and back. Provider-native constructs that have no OpenAI analog — Anthropic <code class="inline">thinking</code> blocks and <code class="inline">cache_control</code> breakpoints, citations, Gemini <code class="inline">safetySettings</code> and pre-created cached content — must be squeezed through that shape or accessed via uneven passthrough.</p>
+      <div class="ll"><span class="label">How it shows up</span><p>The feature you chose a model <em>for</em> becomes the feature the abstraction can’t express. You either lose it, or you drop to a provider-specific passthrough that bypasses the gateway’s own normalization — defeating the point of a unified layer.</p></div>
+      <div class="why"><span class="label">How this gateway resolves it</span><p>Native dual-format ingress (OpenAI <em>and</em> Anthropic), a content-block IR modeled on the most expressive family, and typed per-provider extension namespaces that ride through middleware untouched and are applied only at the matching adapter. Fidelity is preserved by construction, not patched in.</p></div>
+      <p class="src"><span class="lbl">addressed by</span> <a href="#ir">§2 IR</a>, <a href="#ingress">§1 Ingress</a></p>
+    </div>
+
+    <div class="feature issue">
+      <h3>2 · Silent capability degradation</h3>
+      <p class="what">When a request asks for something the target can’t do — vision on a text model, tools on a model without function calling — the typical proxy behavior is to proceed anyway and return a 200 that quietly omitted the unsupported part.</p>
+      <div class="ll"><span class="label">How it shows up</span><p>A production agent "works" in the demo and misbehaves in the field: the image was dropped, the tool was ignored, and nothing said so. The failure surfaces as a confusing model answer, days later, far from the cause.</p></div>
+      <div class="why"><span class="label">How this gateway resolves it</span><p>Strict capability negotiation: the request’s required capabilities are inferred from its content and checked against the provider’s declared matrix. A mismatch returns <code class="inline">422 capability_mismatch</code> listing exactly what’s missing. Degrade is possible but only as an explicit <code class="inline">X-Gateway-Degrade: allow</code> opt-in. The bug is caught at change-time, loudly.</p></div>
+      <p class="src"><span class="lbl">addressed by</span> <a href="#capability">§5 Capability negotiation</a></p>
+    </div>
+
+    <div class="feature issue">
+      <h3>3 · Python runtime under streaming fan-out</h3>
+      <p class="what">The LiteLLM proxy is Python/FastAPI. Under heavy concurrent streaming — hundreds of agents holding long-lived SSE connections — the GIL, async edge cases, and per-connection overhead become the bottleneck, and dependency/packaging management adds operational friction.</p>
+      <div class="ll"><span class="label">How it shows up</span><p>The gateway itself becomes the thing you have to scale and babysit precisely when traffic is highest. This was the named constraint behind starting this project: "I don’t want anything that has issues like LiteLLM."</p></div>
+      <div class="why"><span class="label">How this gateway resolves it</span><p>A single static Go binary: cheap goroutine-per-stream concurrency, no GIL, fast cold start, no runtime dependency hell. The same artifact runs on a laptop and scales to N stateless replicas behind a load balancer.</p></div>
+      <p class="src"><span class="lbl">addressed by</span> <a href="#ops">§15 Operations</a> (Go data plane)</p>
+    </div>
+
+    <div class="feature issue">
+      <h3>4 · Governance depth: audit, identity, policy</h3>
+      <p class="what">LiteLLM has real governance features — virtual keys, budgets, rate limits, guardrail hooks. What it does not provide is a <em>tamper-evident</em> audit trail, a three-tuple (workload · user · agent) identity model with RFC 8693 on-behalf-of attribution, or an externalized policy engine.</p>
+      <div class="ll"><span class="label">How it shows up</span><p>When a regulator or an internal investigation asks "which agent, acting for which user, did this — and prove the record wasn’t edited," request logs and key-based attribution can’t answer it with cryptographic confidence.</p></div>
+      <div class="why"><span class="label">How this gateway resolves it</span><p>SHA-256 hash-chained append-only audit with <code class="inline">Verify()</code>; a three-tuple actor propagated through every layer and stamped on every row; and OPA as the external, versioned policy boundary with decision logging. Governance is the spine, not an add-on.</p></div>
+      <p class="src"><span class="lbl">addressed by</span> <a href="#audit">§11 Audit</a>, <a href="#identity">§6 Identity</a>, <a href="#policy">§7 Policy</a></p>
+    </div>
+
+    <div class="feature issue">
+      <h3>5 · MCP and tool governance as a first-class concern</h3>
+      <p class="what">The agent era needs more than an LLM proxy: it needs governed access to <em>tools</em>. A pure LLM gateway leaves Model Context Protocol traffic — and the dangerous write/destructive tool calls within it — ungoverned or bolted on separately.</p>
+      <div class="ll"><span class="label">How it shows up</span><p>Agents call tools that move money, delete data, or send messages with no approval gate, no per-tool policy, and no unified audit alongside the LLM calls that triggered them.</p></div>
+      <div class="why"><span class="label">How this gateway resolves it</span><p>A co-designed MCP gateway shares the same identity, policy, and audit spine: tool namespacing, a pause-and-resume approval workflow for sensitive tools, and a sampling interceptor that routes server-initiated LLM calls back through the LLM gateway with the originating agent’s identity inherited.</p></div>
+      <p class="src"><span class="lbl">addressed by</span> companion MCP gateway (<code>internal/mcp/</code>)</p>
+    </div>
+
+    <div class="fair">
+      <h3>In fairness — where LiteLLM (and others) lead</h3>
+      <p><strong>Provider breadth.</strong> LiteLLM supports 100+ providers out of the box; this gateway ships four (Anthropic, OpenAI, Gemini, Ollama) plus any OpenAI-compatible endpoint. If your priority is "talk to everything tomorrow," breadth is a real advantage and this gateway is not the leader on that axis.</p>
+      <p><strong>Time-to-first-call &amp; ecosystem.</strong> Pip-install-and-go, a huge community, and years of edge cases shaken out are genuine strengths of the incumbents. This project trades that maturity for architectural control and governance depth.</p>
+      <p>The honest framing: pick this gateway when provider <em>fidelity</em>, <em>governance</em>, and a <em>cloud-agnostic Go data plane</em> matter more than raw provider count and instant ecosystem maturity. Pick a broad SDK-style proxy when the opposite is true.</p>
+    </div>
+  </section>
+
+  <!-- ===================== COMPARISON ===================== -->
+  <section class="cat" id="compare">
+    <h2>17 · Comparative analysis</h2>
+    <p class="cat-intro">
+      The major gateway options positioned across the dimensions an enterprise actually evaluates. This
+      reflects <em>architectural positioning</em> and design intent, not a feature-by-feature audit of each
+      product’s latest release — these products move fast, so verify current capabilities before deciding.
+      Symbols denote how central a capability is to the product, not merely whether a workaround exists.
+    </p>
+
+    <div class="cmp-scroll">
+      <table class="cmp">
+        <thead>
+          <tr>
+            <th class="feat">Dimension</th>
+            <th class="me">This&nbsp;gateway</th>
+            <th>LiteLLM</th>
+            <th>Portkey</th>
+            <th>Kong&nbsp;AI&nbsp;GW</th>
+            <th>Envoy&nbsp;AI&nbsp;GW</th>
+            <th>Cloudflare&nbsp;AI&nbsp;GW</th>
+            <th>OpenRouter</th>
+            <th>Helicone</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="feat">Data-plane language</td>
+            <td class="me">Go</td><td>Python</td><td>TypeScript</td><td>Lua/Go</td><td>Go/Envoy</td><td>Workers</td><td>SaaS</td><td>TS/Rust</td>
+          </tr>
+          <tr>
+            <td class="feat">Open-source &amp; self-hostable</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="partial">◑</span><sup>1</sup></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="yes">✓</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Cloud-agnostic (no vendor dep)</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="yes">✓</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Native multi-format ingress (OpenAI + Anthropic)</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Provider fidelity (non-lossy)</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Strict capability negotiation</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Cross-provider failover</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="partial">◑</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Streaming-native (TTFT-preserving)</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td>
+          </tr>
+          <tr>
+            <td class="feat">$-denominated budgets</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Multi-dimensional token quotas</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Reservation/settlement cost accounting</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="no">✗</span></td><td><span class="partial">◑</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Tamper-evident (hash-chained) audit</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td>
+          </tr>
+          <tr>
+            <td class="feat">PII redaction / guardrails</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="partial">◑</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="no">✗</span></td><td><span class="partial">◑</span></td><td><span class="no">✗</span></td><td><span class="partial">◑</span></td>
+          </tr>
+          <tr>
+            <td class="feat">External policy engine (OPA)</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="partial">◑</span><sup>2</sup></td><td><span class="partial">◑</span><sup>2</sup></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Three-tuple identity / on-behalf-of (RFC 8693)</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td>
+          </tr>
+          <tr>
+            <td class="feat">MCP / tool gateway</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="partial">◑</span><sup>3</sup></td><td><span class="partial">◑</span><sup>3</sup></td><td><span class="partial">◑</span><sup>3</sup></td><td><span class="no">✗</span></td><td><span class="partial">◑</span><sup>3</sup></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Compliance posture (FIPS, residency, control maps)</td>
+            <td class="me"><span class="yes">✓</span></td><td><span class="no">✗</span></td><td><span class="partial">◑</span><sup>4</sup></td><td><span class="partial">◑</span><sup>4</sup></td><td><span class="no">✗</span></td><td><span class="partial">◑</span><sup>4</sup></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Provider breadth (count)</td>
+            <td class="me"><span class="partial">◑</span> 4+</td><td><span class="yes">✓</span> 100+</td><td><span class="yes">✓</span> 250+</td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="partial">◑</span></td><td><span class="yes">✓</span> 300+</td><td><span class="partial">◑</span></td>
+          </tr>
+          <tr>
+            <td class="feat">Ecosystem maturity / community</td>
+            <td class="me"><span class="partial">◑</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="partial">◑</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="cmp-legend">
+      <span><span class="yes">✓</span> central / first-class</span>
+      <span><span class="partial">◑</span> partial / via integration / managed-only</span>
+      <span><span class="no">✗</span> not a focus</span>
+    </p>
+
+    <ul class="notes">
+      <li><sup>1</sup> Portkey’s Gateway core is open source (MIT); the full governance/observability suite is a commercial product, self-hostable on enterprise tiers.</li>
+      <li><sup>2</sup> Kong and Envoy can call OPA through their external-authorization extension points; it is an integration pattern rather than a built-in, request-aware policy boundary.</li>
+      <li><sup>3</sup> Several products have added or announced MCP support recently; maturity and the depth of tool-level governance (approval workflows, sampling interception, per-parameter policy) vary widely. Verify against current releases.</li>
+      <li><sup>4</sup> Several gateways inherit SOC 2 / data-residency posture from their hosting platform or enterprise tier; few ship a FIPS build flag plus written control-mapping tables in the repo.</li>
+      <li>Assessments reflect each product’s primary architectural positioning as understood at authoring time. Products evolve quickly — treat this as a starting point for your own evaluation, not a substitute for it.</li>
+    </ul>
+
+    <div class="fair">
+      <h3>How to read this</h3>
+      <p>The columns to the right are excellent at what they were built for: LiteLLM and OpenRouter for breadth and instant access; Portkey for a polished commercial guardrails-and-observability suite; Kong and Envoy for API-gateway lineage and mesh integration; Cloudflare for zero-ops managed convenience; Helicone for observability depth.</p>
+      <p>This gateway is built for a narrower, deeper target: <strong>provider fidelity, governance as the spine, a cloud-agnostic Go data plane, and a co-designed MCP gateway</strong> — the profile a regulated enterprise running hundreds of agents needs, where a silent capability downgrade or an unattributable tool call is a material incident, not a minor annoyance.</p>
+    </div>
+  </section>
+
+  <footer>
+    <p>
+      Generated for <code>github.com/nbalawat/agent-mcp-llm-gateway</code>.
+      For the full architecture and the 40+ decision ledger see <code>docs/PLAN.md</code>;
+      for the "why enterprise-grade" narrative with code citations see <code>README.md</code>;
+      for at-scale behavior see <code>docs/SCENARIOS.md</code> and <code>docs/VIGNETTE.md</code>.
+    </p>
+    <p>Every feature above is backed by code in the named source path and covered by tests.</p>
+  </footer>
+
+</div>
+</body>
+</html>
