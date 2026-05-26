@@ -165,8 +165,12 @@ func (s *PostgresStore) Decide(ctx context.Context, id string, dec Decision, by,
 		return Request{}, fmt.Errorf("approval pg: update: %w", err)
 	}
 
-	// NOTIFY inside the transaction so listeners see the decision when committed.
-	if _, err := tx.Exec(ctx, fmt.Sprintf("NOTIFY %s, '%s'", channelName(), id)); err != nil {
+	// NOTIFY inside the transaction so listeners see the decision when
+	// committed. Use pg_notify() with bind parameters rather than
+	// interpolating the channel/payload into SQL text — the id is
+	// gateway-generated (crypto/rand hex), but parameterizing keeps the
+	// codebase free of any string-built SQL on principle.
+	if _, err := tx.Exec(ctx, "SELECT pg_notify($1, $2)", channelName(), id); err != nil {
 		return Request{}, fmt.Errorf("approval pg: notify: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
